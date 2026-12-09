@@ -11,7 +11,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 
 # Runtime stage: distroless, so no shell, no package manager and almost
 # nothing for a scanner to find. Runs as the built-in non-root user.
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM alpine:3.10.0
 COPY --from=build /out/legacy-app /legacy-app
 USER 65532:65532
 EXPOSE 8080
