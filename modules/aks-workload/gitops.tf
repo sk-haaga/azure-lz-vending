@@ -31,6 +31,13 @@ locals {
         "${cfg.var_prefix}_client_id"      = azurerm_user_assigned_identity.installation[inst].client_id
         "${cfg.var_prefix}_key_vault_name" = azurerm_key_vault.installation[inst].name
       }
+    ]...),
+    # The database the app signs in to, and as whom (its identity's name).
+    merge([
+      for inst, cfg in local.databases : {
+        "${cfg.var_prefix}_database_host" = azurerm_postgresql_flexible_server.installation[inst].fqdn
+        "${cfg.var_prefix}_database_user" = azurerm_user_assigned_identity.installation[inst].name
+      }
     ]...)
   )
 }

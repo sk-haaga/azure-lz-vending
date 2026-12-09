@@ -9,6 +9,8 @@ locals {
       identity_name  = "id-${var.base_name}-${inst}"
       key_vault_name = "kv-${inst}-${substr(sha1("${var.name}/${inst}"), 0, 5)}"
       var_prefix     = replace(inst, "-", "_")
+
+      database_server_name = "psql-${var.base_name}-${inst}"
     }
   }
 

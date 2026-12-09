@@ -124,9 +124,10 @@ module "aks" {
   pod_cidr             = local.reserved["aks-pods"]
   service_cidr         = local.reserved["aks-services"]
 
-  node_count    = local.spec.aks.nodeCount
-  node_size     = local.spec.aks.nodeSize
-  installations = local.spec.aks.installations
+  node_count       = local.spec.aks.nodeCount
+  node_size        = local.spec.aks.nodeSize
+  installations    = local.spec.aks.installations
+  database_enabled = try(local.spec.aks.database, "none") == "postgresql"
 
   owner_group_object_id = local.spec.owner.entraGroupObjectId
   deployment_identity = {

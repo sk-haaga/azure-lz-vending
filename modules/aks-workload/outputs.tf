@@ -16,6 +16,7 @@ output "summary" {
         service_account    = var.workload_service_account
         identity_client_id = azurerm_user_assigned_identity.installation[inst].client_id
         key_vault_name     = azurerm_key_vault.installation[inst].name
+        database_host      = try(azurerm_postgresql_flexible_server.installation[inst].fqdn, null)
       }
     }
   }

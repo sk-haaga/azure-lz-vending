@@ -3,10 +3,19 @@
 // world: settings come from the environment and secrets are files in a
 // directory. On the VM an installer wrote those files; on AKS the Secrets
 // Store CSI driver mounts them from the installation's Key Vault.
+//
+// Its data moves from the VM's database to the installation's own PostgreSQL
+// server, which it signs in to with its managed identity: no password.
+//
+// Commands:
+//
+//	legacy-app                       serve HTTP
+//	legacy-app import <export.csv>   load an export, verify it, print a report
 package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -16,6 +25,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -28,6 +39,9 @@ type config struct {
 	Installation    string
 	SecretsDir      string
 	RequiredSecrets []string
+	DatabaseHost    string // empty: no database
+	DatabaseName    string
+	DatabaseUser    string // the installation identity's name in Entra ID
 }
 
 func loadConfig() config {
@@ -36,6 +50,9 @@ func loadConfig() config {
 		Installation:    envOr("INSTALLATION", "unknown"),
 		SecretsDir:      envOr("SECRETS_DIR", "/mnt/secrets-store"),
 		RequiredSecrets: splitList(os.Getenv("REQUIRED_SECRETS")),
+		DatabaseHost:    strings.TrimSpace(os.Getenv("DATABASE_HOST")),
+		DatabaseName:    envOr("DATABASE_NAME", "legacyapp"),
+		DatabaseUser:    strings.TrimSpace(os.Getenv("DATABASE_USER")),
 	}
 }
 
@@ -100,8 +117,50 @@ func missingSecrets(cfg config) []string {
 	return missing
 }
 
-func newMux(cfg config) *http.ServeMux {
+// databaseCheck creates the schema once, then checks the connection. It logs
+// the reason whenever the outcome changes, not on every probe.
+type databaseCheck struct {
+	db          *sql.DB
+	schemaReady atomic.Bool
+	mu          sync.Mutex
+	lastResult  string
+}
+
+func (d *databaseCheck) ready(ctx context.Context) error {
+	if d.db == nil {
+		return nil
+	}
+	err := d.check(ctx)
+	result := "ok"
+	if err != nil {
+		result = err.Error()
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if result != d.lastResult {
+		if err != nil {
+			slog.Warn("database not ready", "error", result)
+		} else {
+			slog.Info("database ready")
+		}
+		d.lastResult = result
+	}
+	return err
+}
+
+func (d *databaseCheck) check(ctx context.Context) error {
+	if !d.schemaReady.Load() {
+		if err := ensureSchema(ctx, d.db); err != nil {
+			return err
+		}
+		d.schemaReady.Store(true)
+	}
+	return d.db.PingContext(ctx)
+}
+
+func newMux(cfg config, db *sql.DB) *http.ServeMux {
 	hostname, _ := os.Hostname()
+	database := &databaseCheck{db: db}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
@@ -111,6 +170,7 @@ func newMux(cfg config) *http.ServeMux {
 			"installation": cfg.Installation,
 			"pod":          hostname,
 			"secrets":      listSecrets(cfg.SecretsDir),
+			"database":     cfg.DatabaseHost,
 		})
 	})
 
@@ -120,14 +180,23 @@ func newMux(cfg config) *http.ServeMux {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 
-	// Readiness: the pod gets traffic only once its required secrets exist.
+	// Readiness: the pod gets traffic only once its required secrets exist
+	// and, if it has one, its database answers.
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		if missing := missingSecrets(cfg); len(missing) > 0 {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "waiting", "missingSecrets": missing})
 			return
 		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := database.ready(ctx); err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "waiting", "database": "unreachable"})
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 	})
+
+	mux.HandleFunc("GET /orders", ordersSummary(db))
 
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"version": version})
@@ -156,11 +225,27 @@ func logRequests(logger *slog.Logger, next http.Handler) http.Handler {
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
 	cfg := loadConfig()
+
+	if len(os.Args) > 1 && os.Args[1] == "import" {
+		os.Exit(runImport(cfg, os.Args[2:]))
+	}
+
+	var db *sql.DB
+	if cfg.DatabaseHost != "" {
+		tokens, err := workloadIdentityFromEnv(databaseScope)
+		if err != nil {
+			logger.Error("database configured, but no identity", "error", err)
+			os.Exit(1)
+		}
+		db = openDatabase(cfg.DatabaseHost, cfg.DatabaseName, cfg.DatabaseUser, tokens)
+		defer db.Close()
+	}
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           logRequests(logger, newMux(cfg)),
+		Handler:           logRequests(logger, newMux(cfg, db)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -169,7 +254,7 @@ func main() {
 	defer stop()
 
 	go func() {
-		logger.Info("starting", "version", version, "installation", cfg.Installation, "port", cfg.Port)
+		logger.Info("starting", "version", version, "installation", cfg.Installation, "port", cfg.Port, "database", cfg.DatabaseHost)
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Error("server stopped", "error", err)
 			os.Exit(1)

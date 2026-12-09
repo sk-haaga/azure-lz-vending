@@ -108,6 +108,10 @@
               "uniqueItems": true,
               "description": "One entry per customer installation. The name is the namespace and part of the identity and Key Vault names, so at most 15 characters.",
               "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 15 }
+            },
+            "database": {
+              "description": "postgresql: one PostgreSQL server per installation, Entra ID sign-in only, private endpoint. Default none.",
+              "enum": ["none", "postgresql"]
             }
           }
         }

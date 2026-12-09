@@ -29,6 +29,16 @@ keyVault:
   # The app reports not ready until these files exist and are not empty.
   required: []
 
+# The installation's own PostgreSQL server. The app signs in as the
+# installation's managed identity (Entra ID); there is no password.
+database:
+  # Server name, for example psql-lzv-legacy-dev-plc-customer-a.postgres.database.azure.com.
+  # Empty: the app runs without a database.
+  host: ""
+  name: legacyapp
+  # The Entra ID principal the app signs in as: the managed identity's name.
+  user: ""
+
 service:
   port: 80
   # Internal load balancer in the landing zone's ingress subnet, reachable

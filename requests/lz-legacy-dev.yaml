@@ -26,5 +26,6 @@ spec:
   aks:
     nodeCount: 2                 # plus one extra node during upgrades: 6 vCPUs, the regional limit
     nodeSize: Standard_B2s_v2
+    database: postgresql         # one PostgreSQL server per installation, no password
     installations:               # one namespace, identity and Key Vault each
       - customer-a

@@ -26,6 +26,7 @@
 | `spec.aks.nodeCount` | aks-migration only: 1–3, but (nodes + 1 upgrade node) × vCPUs must fit the 6-vCPU regional quota, so at most 2 in the demo. One 2-vCPU node is fully reserved by the system add-ons. |
 | `spec.aks.nodeSize` | `Standard_B2s_v2` or `Standard_D2s_v5` |
 | `spec.aks.installations` | One entry per customer installation: lowercase, at most 15 characters, not a system namespace |
+| `spec.aks.database` | `postgresql`: one PostgreSQL server per installation, signed in to with the installation's identity (no password). Default `none` |
 
 For an AKS migration landing zone, see [`lz-legacy-dev.yaml`](lz-legacy-dev.yaml). Besides the
 spoke, it gets a cluster with Flux, and per installation a namespace, a workload identity and a

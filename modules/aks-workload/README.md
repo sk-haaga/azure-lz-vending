@@ -13,6 +13,7 @@ requests of type `aks-migration` only.
 | Role assignments | | Kubelet identity: AcrPull on the shared registry. Deployment identity: AcrPush. Owner group: Cluster User and RBAC Cluster Admin |
 | Per installation: identity | `id-<base>-<installation>` | Trusts one service account (`<installation>:legacy-app`) on this cluster only |
 | Per installation: Key Vault | `kv-<installation>-<hash>` | RBAC mode; private endpoint in the spoke; public endpoint for the admin IP ranges only |
+| Per installation: PostgreSQL (if `aks.database: postgresql`) | `psql-<base>-<installation>` | Flexible Server, Entra ID sign-in only with the installation identity as administrator, no public endpoint, private endpoint in the spoke (ADR-0022) |
 | Flux extension and configuration | `flux`, `gitops` | Reconciles `gitops/clusters/<landing zone>` from this repository |
 | Policy assignments | `aks-allowed-images`, `aks-resource-limits` | On the cluster, audit until enforced |
 
@@ -38,6 +39,8 @@ committing them, Flux substitutes them into the manifests (ADR-0020):
 | `${cluster_name}` | `aks-lzv-legacy-dev-plc` |
 | `${customer_a_client_id}` | Client ID of `id-lzv-legacy-dev-plc-customer-a` |
 | `${customer_a_key_vault_name}` | `kv-customer-a-1a2b3` |
+| `${customer_a_database_host}` | `psql-lzv-legacy-dev-plc-customer-a.postgres.database.azure.com` (with a database) |
+| `${customer_a_database_user}` | `id-lzv-legacy-dev-plc-customer-a`, the identity the app signs in as |
 
 Hyphens in installation names become underscores in variable names.
 
@@ -51,3 +54,4 @@ Hyphens in installation names become underscores in variable names.
 | Key Vault | Purge protection off, 7-day soft delete | Purge protection on, 90 days |
 | Team access | RBAC Cluster Admin for the owner group | RBAC Writer per namespace; platform admins through PIM |
 | Monitoring | Off (cost) | Container Insights and managed Prometheus |
+| Database | Burstable B1ms, 7-day backups, no high availability | General Purpose, zone-redundant high availability, geo-redundant backup |
