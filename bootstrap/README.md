@@ -10,6 +10,11 @@ One-time setup, run locally with your own Azure CLI sign-in. It creates:
 | Managed identity | `id-<prefix>-gh-plan` | Read-only: validation, plan, drift |
 | Managed identity | `id-<prefix>-gh-apply` | Writes landing zones (production environment only) |
 | Managed identity | `id-<prefix>-gh-platform` | Writes the platform (platform environment only) |
+| Management group | `<prefix>` | Intermediate root; `platform/` builds the hierarchy below it |
+
+You create the `<prefix>` management group yourself, so you become its Owner
+and no pipeline ever needs rights at the tenant root. The platform identity
+gets Owner on that group; the plan and apply identities get Reader.
 
 Each identity trusts only specific GitHub OIDC token subjects, so no secrets
 are stored anywhere. The apply identity can assign roles, but a role

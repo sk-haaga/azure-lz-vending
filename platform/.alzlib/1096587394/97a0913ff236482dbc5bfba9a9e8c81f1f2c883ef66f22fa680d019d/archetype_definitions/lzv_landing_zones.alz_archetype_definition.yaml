@@ -1,0 +1,13 @@
+# Baseline for every landing zone, chosen from the ALZ landing_zones archetype.
+name: lzv_landing_zones
+policy_definitions: []
+policy_set_definitions: []
+policy_assignments:
+  - Deny-IP-forwarding
+  - Deny-MgmtPorts-Internet
+  - Deny-Subnet-Without-Nsg
+  - Deny-Storage-http
+  - Enforce-AKS-HTTPS
+  - Deny-Privileged-AKS
+  - Deny-Priv-Esc-AKS
+role_definitions: []

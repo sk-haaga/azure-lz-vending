@@ -14,8 +14,8 @@ existing (VM-based) installation onto AKS with Helm and GitOps.
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| 0 | Bootstrap: state storage, pipeline identities (OIDC), GitHub environments | In progress |
-| 1 | Platform governance: management groups, policies, logging | Planned |
+| 0 | Bootstrap: state storage, pipeline identities (OIDC), GitHub environments | Done |
+| 1 | Platform governance: management groups, policies, logging | In progress |
 | 2 | Connectivity: hub network, private DNS | Planned |
 | 3 | Vending engine: request schema, validation, IPAM, plan and apply pipelines | Planned |
 | 4 | AKS migration landing zone type and sample installation | Planned |
@@ -41,14 +41,16 @@ subscription alias mode for real organisations; see
 ## Repository layout
 
 ```text
-bootstrap/        One-time setup, run locally: state storage and pipeline identities
+bootstrap/        One-time setup, run locally: state storage, pipeline identities, root management group
+platform/         Governance: management groups, policy, logging (avm-ptn-alz)
 scripts/          Helper scripts (GitHub configuration)
 docs/adr/         Architecture decision records
 .github/workflows Pipelines
 ```
 
-More folders (`platform/`, `modules/`, `requests/`, `tools/`, `gitops/`) arrive in later phases.
+More folders (`modules/`, `requests/`, `tools/`, `gitops/`) arrive in later phases.
 
-## Getting started (Phase 0)
+## Getting started
 
-See [bootstrap/README.md](bootstrap/README.md).
+1. [bootstrap/README.md](bootstrap/README.md): run once, locally.
+2. [platform/README.md](platform/README.md): governance, deployed by the `platform` pipeline.
