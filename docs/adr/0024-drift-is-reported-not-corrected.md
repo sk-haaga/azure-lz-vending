@@ -28,5 +28,6 @@ re-applies (Git wins) or changes Git in a pull request (the change stays).
 
 - A change made by hand is found within a day, and the decision about it is recorded in an issue.
 - Changes merged but never applied also show as drift, which is useful.
+- A landing zone whose PostgreSQL server is stopped to save money is skipped and reported as "not checked", because Azure refuses to read a stopped server's databases and Entra administrators. Its pull request plans and applies fail the same way, so changing such a landing zone needs the server running; a stopped AKS cluster doesn't matter. Azure starts a stopped server again by itself after seven days, so a landing zone can't stay unchecked for long.
 - Production adds option 3 for people (read-only access by default, PIM for changes) so drift becomes rare, and routes drift issues to the on-call channel.
 - Inside clusters, Flux keeps correcting drift continuously (ADR-0013); that is a different trade-off because the cluster's desired state never needs a manual exception.

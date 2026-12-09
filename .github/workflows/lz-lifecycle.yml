@@ -3,7 +3,8 @@ name: lz-lifecycle
 # Nightly checks on everything the platform has built:
 #   drift    every landing zone and platform stack is planned read-only; a
 #            plan that would change resources opens an issue "Drift: <name>"
-#            (or updates it), and the issue closes once Azure matches Git
+#            (or updates it), and the issue closes once Azure matches Git.
+#            A landing zone with a stopped database server is skipped.
 #   expiry   sandboxes past their expiry date get an issue asking the owner
 #            to decommission or extend them
 # Nothing is changed automatically: drift may be an emergency fix that
@@ -66,14 +67,32 @@ jobs:
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID_PLAN }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Plan (read-only)
+        id: plan
         working-directory: landing-zones
         run: |
           terraform init -backend-config=backend.hcl -backend-config="key=landing-zones/${{ matrix.lz }}.tfstate" >/dev/null
+          # A landing zone whose database server is stopped to save money
+          # can't be planned (Azure refuses to read the server's databases).
+          # It is skipped, not failed, and its drift issue is left as it is.
+          stopped=$(bash ../scripts/stopped-databases.sh)
+          if [ -n "$stopped" ]; then
+            servers=$(sed 's#.*/##' <<<"$stopped" | paste -sd, -)
+            echo "::notice title=Not checked::${{ matrix.lz }}: database server stopped ($servers)"
+            echo "**${{ matrix.lz }}** not checked: database server stopped ($servers)." >> "$GITHUB_STEP_SUMMARY"
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           terraform plan -lock=false -no-color -var "request_file=../requests/${{ matrix.lz }}.yaml" -out=tfplan > plan.log 2>&1 \
             || { cat plan.log; exit 1; }
           terraform show -json tfplan > ../plan.json
       - name: Report
+        if: steps.plan.outputs.skipped != 'true'
         run: bash scripts/drift-issue.sh "${{ matrix.lz }}" plan.json "$RUN_URL"
 
   stack:
