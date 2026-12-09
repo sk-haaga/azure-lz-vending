@@ -1,0 +1,171 @@
+name: lz-apply
+
+# Main-branch side of vending: plan each changed landing zone again, then
+# apply exactly that plan after approval in the "production" environment.
+# A change to the module or root module re-plans every landing zone.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "requests/**"
+      - "ipam/**"
+      - "modules/landing-zone/**"
+      - "landing-zones/**"
+      - ".github/workflows/lz-apply.yml"
+  workflow_dispatch:
+    inputs:
+      landing_zone:
+        description: Landing zone to plan and apply again (for example lz-orders-dev); empty means all
+        required: false
+
+permissions:
+  id-token: write
+  contents: read
+
+# One apply run at a time; never cancel one halfway.
+concurrency:
+  group: lz-apply
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.17.3"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  ARM_USE_OIDC: "true"
+  ARM_USE_AZUREAD: "true"
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      names: ${{ steps.detect.outputs.names }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Check requests again
+        run: |
+          pip install -r tools/requirements.txt
+          python tools/validate.py
+
+      - name: Landing zones to apply
+        id: detect
+        env:
+          INPUT: ${{ github.event.inputs.landing_zone }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          active() { grep -L -E '^\s*status:\s*decommission' requests/*.y*ml 2>/dev/null | sed -E 's#^requests/##; s#\.ya?ml$##'; }
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ -n "$INPUT" ]; then list="$INPUT"; else list=$(active); fi
+          elif git diff --name-only "$BEFORE" HEAD -- modules/landing-zone landing-zones | grep -q .; then
+            list=$(active)   # shared code changed: every landing zone
+          else
+            list=$(git diff --name-only --diff-filter=AMR "$BEFORE" HEAD -- requests/ | sed -E 's#^requests/##; s#\.ya?ml$##')
+          fi
+          names=$(printf '%s\n' $list | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+          echo "Landing zones: $names"
+
+  plan:
+    needs: detect
+    if: needs.detect.outputs.names != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lz: ${{ fromJson(needs.detect.outputs.names) }}
+    defaults:
+      run:
+        working-directory: landing-zones
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_PLAN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Init
+        run: terraform init -backend-config=backend.hcl -backend-config="key=landing-zones/${{ matrix.lz }}.tfstate"
+
+      - name: Plan
+        run: |
+          set +e
+          terraform plan -lock=false -no-color -detailed-exitcode \
+            -var "request_file=../requests/${{ matrix.lz }}.yaml" -out=tfplan > plan.log 2>&1
+          code=$?
+          set -e
+          cat plan.log
+          if [ "$code" -eq 1 ]; then exit 1; fi
+          grep -E '^(Plan:|No changes\.)' plan.log | head -1 >> "$GITHUB_STEP_SUMMARY" || true
+          # No changes: still keep an empty marker so the apply job can skip cleanly.
+          if [ "$code" -eq 0 ]; then rm -f tfplan; touch no-changes; fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tfplan-${{ matrix.lz }}
+          path: |
+            landing-zones/tfplan
+            landing-zones/no-changes
+          if-no-files-found: error
+          retention-days: 1
+
+  apply:
+    needs: [detect, plan]
+    runs-on: ubuntu-latest
+    environment: production
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        lz: ${{ fromJson(needs.detect.outputs.names) }}
+    defaults:
+      run:
+        working-directory: landing-zones
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_APPLY }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: tfplan-${{ matrix.lz }}
+          path: landing-zones
+
+      - name: Init
+        if: hashFiles('landing-zones/tfplan') != ''
+        run: terraform init -backend-config=backend.hcl -backend-config="key=landing-zones/${{ matrix.lz }}.tfstate"
+
+      # Exactly the plan made above; Terraform refuses it if the state changed since.
+      - name: Apply
+        if: hashFiles('landing-zones/tfplan') != ''
+        run: terraform apply -no-color tfplan
+
+      - name: Nothing to apply
+        if: hashFiles('landing-zones/tfplan') == ''
+        run: echo "${{ matrix.lz }} has no changes."
+
+      - name: Landing zone details
+        if: hashFiles('landing-zones/tfplan') != ''
+        run: |
+          {
+            echo "### ${{ matrix.lz }}"
+            echo '```json'
+            terraform output -json landing_zone
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

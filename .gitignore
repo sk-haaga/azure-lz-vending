@@ -21,3 +21,4 @@ Thumbs.db
 
 # alz provider library cache
 .alzlib/
+.pytest_cache/
