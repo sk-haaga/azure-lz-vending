@@ -242,3 +242,25 @@ def test_labels_only_for_the_changed_landing_zones(tmp_path):
     assert validate.validate(requests, plan, dt.date.today())[1] == {"needs-security"}
     assert validate.validate(requests, plan, dt.date.today(), {"lz-orders-dev"})[1] == set()
     assert validate.validate(requests, plan, dt.date.today(), set())[1] == set()
+
+
+def test_issue_form_passes_githubs_checks_and_matches_the_parser():
+    # GitHub shows a blank issue instead of an invalid form, without an error.
+    # Rules from "Common validation errors when creating issue forms".
+    import pathlib
+    import re
+
+    form_file = pathlib.Path(__file__).parents[2] / ".github/ISSUE_TEMPLATE/landing-zone-request.yml"
+    form = load_yaml(form_file)
+    fields = [element for element in form["body"] if element["type"] != "markdown"]
+    ids = [element["id"] for element in fields]
+    labels = [element["attributes"]["label"] for element in fields]
+    assert len(set(ids)) == len(ids) and all(re.fullmatch(r"[A-Za-z0-9_-]+", i) for i in ids)
+    assert len(set(labels)) == len(labels)
+    for element in fields:
+        if element["type"] == "dropdown":
+            options = element["attributes"]["options"]
+            assert all(isinstance(option, str) for option in options), "quote numbers and yes/no"
+            assert len(set(options)) == len(options)
+            assert "none" not in [option.lower() for option in options], "GitHub reserves None"
+    assert set(labels) == set(rfi.FIELDS)
