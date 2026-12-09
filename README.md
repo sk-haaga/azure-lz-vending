@@ -18,8 +18,8 @@ existing (VM-based) installation onto AKS with Helm and GitOps.
 | 1 | Platform governance: management groups, policies, logging | Done |
 | 2 | Connectivity: hub network, private DNS | Done |
 | 3 | Vending engine: request schema, validation, IPAM, plan and apply pipelines | Done |
-| 4 | AKS migration landing zone type and sample installation | In progress (4a–4c done: cluster, image pipeline, customer A through GitOps; 4d database and migration rehearsal) |
-| 5 | Lifecycle: drift detection, decommission, inventory | Planned |
+| 4 | AKS migration landing zone type and sample installation | Done |
+| 5 | Lifecycle: drift detection, decommission, self-service, inventory, lead time | In progress |
 | 6 | Documentation and demo | Planned |
 
 ## Design principles
@@ -52,9 +52,11 @@ modules/          landing-zone: wraps avm-ptn-alz-sub-vending; aks-workload: the
 landing-zones/    Root module, run once per request with its own state
 gitops/           What Flux runs inside AKS migration clusters: one folder per cluster and per installation
 apps/             Sample application moved by the AKS migration type (legacy-app)
-scripts/          Helper scripts: GitHub configuration, a team's GitHub environment, migration rehearsal
+scripts/          Helper scripts: GitHub setup, team environment, migration rehearsal, drift issues, lead time
 docs/adr/         Architecture decision records
 docs/runbooks/    Operating procedures, such as a customer cutover
+docs/inventory.md Every landing zone, live and retired (generated)
+requests/archive/ Requests of retired landing zones
 .github/workflows Pipelines
 ```
 
@@ -69,3 +71,18 @@ docs/runbooks/    Operating procedures, such as a customer cutover
 5. [requests/README.md](requests/README.md): how a team requests a landing zone.
 6. [modules/aks-workload/README.md](modules/aks-workload/README.md) and [gitops/README.md](gitops/README.md): the AKS migration type.
 7. [apps/legacy-app/README.md](apps/legacy-app/README.md): the migrated application, its chart and image pipeline.
+
+## Pipelines
+
+| Workflow | Runs on | What it does |
+| --- | --- | --- |
+| `platform`, `connectivity`, `shared-services` | Pull request; merge to `main` | Plan the platform stack; after approval (`platform` environment) apply it |
+| `lz-validate` | Pull request changing requests, tools or modules | Unit tests, IP allocation and inventory (committed to the branch), request checks and review labels, Terraform plan per landing zone, destroy guard |
+| `lz-apply` | Merge to `main` | Plan again and apply after approval (`production` environment); for a decommission: destroy, archive the request, release the range |
+| `lz-lifecycle` | Every night | Drift check of every landing zone and stack (issues `Drift: <name>`); expired sandboxes (issues) |
+| `lz-request-from-issue` | Landing zone request issue form | Drafts the request file on a branch and comments the pull request link or the problems |
+| `legacy-app` | Changes to the sample app | Tests (with PostgreSQL), image and chart scans, push by digest, deployment pull request |
+| `oidc-smoke-test` | By hand | Checks that the pipeline identities can sign in |
+
+`scripts/lead-time.sh` reports, per landing zone, the time from opening the request's pull request
+to the applied landing zone, split into review and provisioning.

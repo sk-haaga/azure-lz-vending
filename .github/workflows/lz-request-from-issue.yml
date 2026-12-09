@@ -1,0 +1,100 @@
+name: lz-request-from-issue
+
+# Self-service: the "Landing zone request" issue form becomes a request file
+# on its own branch. The bot comments on the issue with the problems to fix,
+# or a link to open the pull request, where the usual validation, plan and
+# approvals happen. Only people with write access to this repository can
+# trigger it, because anyone can open issues on a public repository.
+on:
+  issues:
+    types: [opened, edited, labeled]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: lz-request-issue-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  draft:
+    if: >-
+      contains(github.event.issue.labels.*.name, 'landing-zone-request') &&
+      github.event.issue.state == 'open' &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+      # Untrusted text: passed through the environment, never into the script.
+      ISSUE_BODY: ${{ github.event.issue.body }}
+      AUTHOR: ${{ github.event.issue.user.login }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Draft the request file
+        id: draft
+        run: |
+          pip install -q -r tools/requirements.txt
+          printf '%s' "$ISSUE_BODY" > issue.md
+          set +e
+          name=$(python tools/request_from_issue.py --body-file issue.md --issue "$ISSUE" --author "$AUTHOR" 2> problems.txt)
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          # Same checks as the pull request; the range allocated here is only
+          # for checking and is thrown away (the pull request allocates it).
+          python tools/ipam.py allocate > /dev/null
+          if GITHUB_ACTIONS=false python tools/validate.py > check.txt 2>&1; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            grep -F "requests/$name.yaml" check.txt | sed -E 's#^requests/[^:]+: ##' > problems.txt
+            [ -s problems.txt ] || cp check.txt problems.txt
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+          git checkout -- ipam/allocations.yaml
+
+      - name: Push the request branch
+        if: steps.draft.outputs.ok == 'true'
+        env:
+          NAME: ${{ steps.draft.outputs.name }}
+        run: |
+          branch="request/$NAME"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add "requests/$NAME.yaml"
+          git commit -m "Request $NAME (issue #$ISSUE)"
+          git push --force origin "$branch"
+
+      - name: Comment on the issue
+        env:
+          OK: ${{ steps.draft.outputs.ok }}
+          NAME: ${{ steps.draft.outputs.name }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          if [ "$OK" = "true" ]; then
+            title=$(jq -rn --arg n "$NAME" '"Landing zone request: " + $n | @uri')
+            body=$(jq -rn --arg i "$ISSUE" '"Closes #" + $i + ". Drafted from the issue form." | @uri')
+            {
+              echo "Request file drafted on branch \`request/$NAME\`: [requests/$NAME.yaml]($REPO_URL/blob/request/$NAME/requests/$NAME.yaml)."
+              echo
+              echo "**Next:** [open the pull request]($REPO_URL/compare/main...request/$NAME?expand=1&title=$title&body=$body)."
+              echo "Its checks allocate the IP range, validate the request and show the plan; then it needs the usual approvals."
+            } > comment.md
+          else
+            {
+              echo "The request can't be drafted yet:"
+              echo
+              sed 's/^/- /' problems.txt
+              echo
+              echo "Edit the issue to fix these; this check runs again."
+            } > comment.md
+          fi
+          gh issue comment "$ISSUE" --body-file comment.md

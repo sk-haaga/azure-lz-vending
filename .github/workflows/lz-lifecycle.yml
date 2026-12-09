@@ -1,0 +1,122 @@
+name: lz-lifecycle
+
+# Nightly checks on everything the platform has built:
+#   drift    every landing zone and platform stack is planned read-only; a
+#            plan that would change resources opens an issue "Drift: <name>"
+#            (or updates it), and the issue closes once Azure matches Git
+#   expiry   sandboxes past their expiry date get an issue asking the owner
+#            to decommission or extend them
+# Nothing is changed automatically: drift may be an emergency fix that
+# should be kept (ADR-0024).
+on:
+  schedule:
+    - cron: "23 1 * * *"   # 03:23 in Helsinki
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+  issues: write
+
+concurrency:
+  group: lz-lifecycle
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.17.3"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  ARM_USE_OIDC: "true"
+  ARM_USE_AZUREAD: "true"
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_PLAN }}
+  TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_location: ${{ vars.AZURE_LOCATION }}
+  TF_VAR_admin_ip_ranges: ${{ secrets.LZV_ADMIN_IP_RANGES || '[]' }}
+  GH_TOKEN: ${{ github.token }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  targets:
+    runs-on: ubuntu-latest
+    outputs:
+      landing_zones: ${{ steps.list.outputs.names }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        run: |
+          names=$(grep -L -E '^\s*status:\s*decommission' requests/*.y*ml 2>/dev/null \
+            | sed -E 's#^requests/##; s#\.ya?ml$##' | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+          echo "Landing zones: $names"
+
+  landing-zone:
+    name: drift (${{ matrix.lz }})
+    needs: targets
+    if: needs.targets.outputs.landing_zones != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lz: ${{ fromJson(needs.targets.outputs.landing_zones) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: Plan (read-only)
+        working-directory: landing-zones
+        run: |
+          terraform init -backend-config=backend.hcl -backend-config="key=landing-zones/${{ matrix.lz }}.tfstate" >/dev/null
+          terraform plan -lock=false -no-color -var "request_file=../requests/${{ matrix.lz }}.yaml" -out=tfplan > plan.log 2>&1 \
+            || { cat plan.log; exit 1; }
+          terraform show -json tfplan > ../plan.json
+      - name: Report
+        run: bash scripts/drift-issue.sh "${{ matrix.lz }}" plan.json "$RUN_URL"
+
+  stack:
+    name: drift (${{ matrix.stack }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [platform, connectivity, shared-services]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: Plan (read-only)
+        working-directory: ${{ matrix.stack }}
+        run: |
+          terraform init -backend-config=backend.hcl >/dev/null
+          terraform plan -lock=false -no-color -out=tfplan > plan.log 2>&1 || { cat plan.log; exit 1; }
+          terraform show -json tfplan > ../plan.json
+      - name: Report
+        run: bash scripts/drift-issue.sh "${{ matrix.stack }}" plan.json "$RUN_URL"
+
+  expiry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Expired sandboxes
+        run: |
+          pip install -q -r tools/requirements.txt
+          python tools/expiry.py > expired.jsonl
+          if [ ! -s expired.jsonl ]; then echo "No expired sandboxes"; exit 0; fi
+          gh label create expired --color FBCA04 --description "Sandbox past its expiry date" --force >/dev/null
+          while read -r line; do
+            name=$(jq -r .name <<<"$line"); expiry=$(jq -r .expiry <<<"$line"); days=$(jq -r .daysOver <<<"$line")
+            title="Sandbox expired: $name"
+            open=$(gh issue list --label expired --state open --limit 100 --json title --jq ".[] | select(.title == \"$title\") | .title")
+            [ -n "$open" ] && { echo "$name: issue already open"; continue; }
+            gh issue create --title "$title" --label expired --body "\`$name\` expired on $expiry ($days day(s) ago).
+
+          To remove it, set \`spec.status: decommission\` in \`requests/$name.yaml\` in a pull request: the pipeline destroys it after approval and releases its range. To keep it, move \`spec.expiry\` forward (at most 30 days from today) in a pull request."
+          done < expired.jsonl

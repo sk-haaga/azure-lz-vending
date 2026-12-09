@@ -36,6 +36,7 @@ from lzv_common import (  # noqa: E402
     REQUESTS_DIR,
     SCHEMA_FILE,
     is_active,
+    is_decommission,
     load_requests,
     load_yaml,
     request_name,
@@ -153,8 +154,12 @@ def labels_for(request: dict) -> set[str]:
     return labels
 
 
-def validate(requests: list[dict], plan: dict, today: dt.date) -> tuple[dict[str, list[str]], set[str]]:
-    """Problems per request file, and the review labels the requests need."""
+def validate(
+    requests: list[dict], plan: dict, today: dt.date, label_for: set[str] | None = None
+) -> tuple[dict[str, list[str]], set[str]]:
+    """Problems per request file, and the review labels the requests need.
+    label_for limits the labels to those landing zones (the ones a pull request
+    changes); None means all."""
     validator = Draft202012Validator(json.loads(SCHEMA_FILE.read_text(encoding="utf-8")), format_checker=FormatChecker())
     problems: dict[str, list[str]] = {}
     labels: set[str] = set()
@@ -169,8 +174,11 @@ def validate(requests: list[dict], plan: dict, today: dt.date) -> tuple[dict[str
             if name in names:
                 errors.append(f"metadata.name '{name}' is already used by {names[name]}")
             names.setdefault(name, file)
-            if is_active(request):
-                labels |= labels_for(request)
+            if label_for is None or name in label_for:
+                if is_active(request):
+                    labels |= labels_for(request)
+                elif is_decommission(request):
+                    labels.add("decommission")
         problems[file] = errors
 
     # IP plan problems are reported on the request they concern, or on the plan.
@@ -185,6 +193,14 @@ def validate(requests: list[dict], plan: dict, today: dt.date) -> tuple[dict[str
             _rel(IPAM_FILE),
         )
         problems.setdefault(target, []).append(message)
+
+    # Decommissioning needs something to destroy: a landing zone that got a range.
+    allocated = {a.get("name") for a in plan.get("allocations") or []}
+    for request in valid:
+        if is_decommission(request) and request_name(request) not in allocated:
+            problems[_rel(request["_file"])].append(
+                f"{request_name(request)}: nothing to decommission; this landing zone was never created"
+            )
     return problems, labels
 
 
@@ -215,11 +231,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ipam", type=Path, default=IPAM_FILE)
     parser.add_argument("--report", type=Path, help="write a Markdown report here")
     parser.add_argument("--labels", type=Path, help="write the needed review labels here, one per line")
+    parser.add_argument(
+        "--labels-for", default=None, help="comma-separated landing zones to compute labels for (default: all)"
+    )
     args = parser.parse_args(argv)
 
     requests = load_requests(args.requests)
     plan = load_yaml(args.ipam)
-    problems, labels = validate(requests, plan, dt.date.today())
+    label_for = None if args.labels_for is None else {n for n in args.labels_for.split(",") if n}
+    problems, labels = validate(requests, plan, dt.date.today(), label_for)
 
     in_actions = os.environ.get("GITHUB_ACTIONS") == "true"
     failed = False
