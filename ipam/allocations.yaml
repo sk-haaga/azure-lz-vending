@@ -39,4 +39,9 @@ pools:
     peered: false
 
 # One entry per landing zone, written by tools/ipam.py in Phase 3.
-allocations: []
+allocations:
+  - name: lz-orders-dev
+    type: corp
+    pool: corp-online
+    cidr: 10.100.16.0/24
+    allocatedOn: '2026-12-09'
