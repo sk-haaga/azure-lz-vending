@@ -51,9 +51,10 @@ SANDBOX_MAX_BUDGET = 100
 FINANCE_REVIEW_ABOVE = 500
 SECURITY_REVIEW_TYPES = {"online", "aks-migration"}
 
-# AKS capacity: the subscription's vCPU quota for the node family, and the
-# vCPUs of each allowed size. Upgrades add one node, so (nodes + 1) must fit.
-AKS_VCPU_QUOTA = 4
+# AKS capacity: the subscription's regional vCPU limit ("Total Regional
+# vCPUs"; the node families allow more), and the vCPUs of each allowed size.
+# Upgrades add one node, so (nodes + 1) must fit.
+AKS_VCPU_QUOTA = 6
 AKS_NODE_VCPUS = {"Standard_B2s_v2": 2, "Standard_D2s_v5": 2}
 RESERVED_NAMESPACES = {"default", "cluster-config", "flux-system", "gatekeeper-system", "azure-arc"}
 PLACEHOLDER_GROUP = "00000000-0000-0000-0000-000000000000"
