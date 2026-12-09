@@ -1,0 +1,42 @@
+# IP address plan: the single source of truth for every range in the project.
+# connectivity/ builds the hub from it, and the vending tools (Phase 3)
+# allocate spoke ranges from the pools and record them under "allocations".
+# Production would use Azure Virtual Network Manager IPAM instead (ADR-0010).
+
+reserved:
+  - name: on-premises
+    cidr: 10.0.0.0/16
+    note: Simulated on-premises network; no spoke may overlap it
+  - name: aks-pods
+    cidr: 192.168.0.0/16
+    note: CNI Overlay pod range; not routed outside a cluster, so it repeats per cluster
+  - name: aks-services
+    cidr: 172.16.0.0/16
+    note: Kubernetes service range, set explicitly in every cluster
+
+hub:
+  cidr: 10.100.0.0/22
+  subnets:
+    AzureFirewallSubnet: 10.100.0.0/26
+    AzureFirewallManagementSubnet: 10.100.0.64/26
+    GatewaySubnet: 10.100.0.128/27
+    snet-dns-inbound: 10.100.0.160/28
+    snet-dns-outbound: 10.100.0.176/28
+  # Kept free for later; not created.
+  reserved_subnets:
+    AzureBastionSubnet: 10.100.1.0/26
+
+pools:
+  corp-online:
+    cidr: 10.100.16.0/20
+    prefix_length: 24
+  aks-migration:
+    cidr: 10.100.32.0/19
+    prefix_length: 23
+  sandbox:
+    cidr: 10.200.0.0/16
+    prefix_length: 24
+    peered: false
+
+# One entry per landing zone, written by tools/ipam.py in Phase 3.
+allocations: []

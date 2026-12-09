@@ -1,0 +1,33 @@
+name: connectivity
+
+# Hub network and central private DNS (connectivity/), built from the IP plan.
+on:
+  pull_request:
+    paths:
+      - "connectivity/**"
+      - "ipam/**"
+      - ".github/workflows/connectivity.yml"
+      - ".github/workflows/terraform-stack.yml"
+  push:
+    branches: [main]
+    paths:
+      - "connectivity/**"
+      - "ipam/**"
+      - ".github/workflows/connectivity.yml"
+      - ".github/workflows/terraform-stack.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: connectivity
+  cancel-in-progress: false
+
+jobs:
+  hub:
+    uses: ./.github/workflows/terraform-stack.yml
+    with:
+      stack: connectivity

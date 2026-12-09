@@ -16,7 +16,7 @@ existing (VM-based) installation onto AKS with Helm and GitOps.
 | --- | --- | --- |
 | 0 | Bootstrap: state storage, pipeline identities (OIDC), GitHub environments | Done |
 | 1 | Platform governance: management groups, policies, logging | In progress |
-| 2 | Connectivity: hub network, private DNS | Planned |
+| 2 | Connectivity: hub network, private DNS | In progress |
 | 3 | Vending engine: request schema, validation, IPAM, plan and apply pipelines | Planned |
 | 4 | AKS migration landing zone type and sample installation | Planned |
 | 5 | Lifecycle: drift detection, decommission, inventory | Planned |
@@ -43,14 +43,17 @@ subscription alias mode for real organisations; see
 ```text
 bootstrap/        One-time setup, run locally: state storage, pipeline identities, root management group
 platform/         Governance: management groups, policy, logging (avm-ptn-alz)
+connectivity/     Hub network and central private DNS, with switches for firewall and DNS resolver
+ipam/             IP plan: the single source of truth for every address range
 scripts/          Helper scripts (GitHub configuration)
 docs/adr/         Architecture decision records
 .github/workflows Pipelines
 ```
 
-More folders (`modules/`, `requests/`, `tools/`, `gitops/`) arrive in later phases.
+More folders (`modules/`, `landing-zones/`, `requests/`, `tools/`, `gitops/`) arrive in later phases.
 
 ## Getting started
 
 1. [bootstrap/README.md](bootstrap/README.md): run once, locally.
 2. [platform/README.md](platform/README.md): governance, deployed by the `platform` pipeline.
+3. [connectivity/README.md](connectivity/README.md): hub network, deployed by the `connectivity` pipeline.
