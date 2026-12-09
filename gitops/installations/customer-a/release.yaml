@@ -38,7 +38,7 @@ spec:
     replicaCount: 2
     image:
       repository: ${registry}/legacy-app
-      digest: sha256:c4ec2aa31e3b2e79205df4f62fe4ca3fb10d758240e83b1b7cd9aff28417d4a2
+      digest: sha256:bd824ca2aa6d0f9ec2c027e08f99fde322e6c8bcb298710270e3e55ec8ac31ed
     serviceAccount:
       workloadIdentityClientId: ${customer_a_client_id}
     keyVault:
