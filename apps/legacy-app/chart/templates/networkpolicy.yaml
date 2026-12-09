@@ -1,6 +1,8 @@
 {{- if .Values.networkPolicy.enabled }}
 # Only pods of the same installation and the listed address ranges reach the
-# app; other customers' namespaces don't (enforced by Cilium).
+# app; other customers' namespaces don't (enforced by Cilium). Cilium never
+# matches cluster nodes by address range; kubelet probes from the local node
+# are always allowed.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -19,11 +21,6 @@ spec:
         {{- range .Values.networkPolicy.allowedCidrs }}
         - ipBlock:
             cidr: {{ . }}
-        {{- end }}
-        {{- if .Values.service.internalLoadBalancer.enabled }}
-        # Azure load balancer health probes come from this platform address.
-        - ipBlock:
-            cidr: 168.63.129.16/32
         {{- end }}
       ports:
         - port: http

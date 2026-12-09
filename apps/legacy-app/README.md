@@ -47,6 +47,10 @@ curl -s localhost:8080/
    (`id-lzv-legacy-dev-plc-deploy`, AcrPush), signed in through the GitHub
    environment `lz-legacy-dev`. The run summary shows the digest that
    installations deploy (ADR-0021).
+3. **Then:** the pipeline opens a pull request that sets the new digest in
+   `gitops/installations/customer-a/release.yaml`. Merging it deploys the
+   image; Flux does the rest. This needs the repository setting that lets
+   GitHub Actions create pull requests.
 
 ## Helm chart
 
@@ -54,4 +58,6 @@ curl -s localhost:8080/
 SecretProviderClass for the installation's Key Vault, Deployment with the
 restricted security context, Service (internal load balancer optional),
 PodDisruptionBudget and NetworkPolicy. See `chart/values.yaml`; the
-installation values live in `gitops/installations/<customer>/`.
+installation values live in `gitops/installations/<customer>/release.yaml`.
+Flux picks up chart changes only when `version` in `Chart.yaml` changes, so
+bump it with every chart change.

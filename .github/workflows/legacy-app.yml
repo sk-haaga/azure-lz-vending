@@ -124,6 +124,8 @@ jobs:
     permissions:
       id-token: write
       contents: read
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     env:
       TAG: ${{ needs.build.outputs.tag }}
       REGISTRY: ${{ vars.REGISTRY }}
@@ -173,3 +175,37 @@ jobs:
             echo ""
             echo "Installations deploy the digest, not the tag."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # A new image reaches an installation only through a reviewed pull request
+  # that changes its digest in gitops/; merging it is the deployment.
+  promote:
+    name: Propose the new image for customer-a
+    needs: [build, push]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      DIGEST: ${{ needs.push.outputs.digest }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_FILE: gitops/installations/customer-a/release.yaml
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Open a pull request with the new digest
+        run: |
+          sed -i -E "s#(digest: )sha256:[0-9a-f]{64}#\1$DIGEST#" "$RELEASE_FILE"
+          if git diff --quiet; then
+            echo "customer-a already runs $DIGEST"
+            exit 0
+          fi
+          branch="promote/legacy-app-$TAG"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git commit -am "Deploy legacy-app $TAG to customer-a"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Deploy legacy-app $TAG to customer-a" \
+            --body "The image pipeline built, scanned and pushed \`legacy-app:$TAG\` (\`$DIGEST\`). Merging this pull request deploys it to customer-a: Flux upgrades the Helm release within a few minutes."

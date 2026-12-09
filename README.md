@@ -18,7 +18,7 @@ existing (VM-based) installation onto AKS with Helm and GitOps.
 | 1 | Platform governance: management groups, policies, logging | Done |
 | 2 | Connectivity: hub network, private DNS | Done |
 | 3 | Vending engine: request schema, validation, IPAM, plan and apply pipelines | Done |
-| 4 | AKS migration landing zone type and sample installation | In progress (4a cluster, registry, Flux: done; 4b app image pipeline) |
+| 4 | AKS migration landing zone type and sample installation | In progress (4a cluster and 4b image pipeline done; 4c customer A through GitOps) |
 | 5 | Lifecycle: drift detection, decommission, inventory | Planned |
 | 6 | Documentation and demo | Planned |
 

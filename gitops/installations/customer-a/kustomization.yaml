@@ -1,7 +1,8 @@
-# Customer A's installation of legacy-app. Phase 4a: the namespace and the
-# platform values; Phase 4c adds the Helm release.
+# Customer A's installation of legacy-app: its namespace, the values the
+# platform created for it, and the Helm release.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - namespace.yaml
   - platform-values.yaml
+  - release.yaml
