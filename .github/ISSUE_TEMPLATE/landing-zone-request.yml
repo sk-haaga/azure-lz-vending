@@ -9,7 +9,7 @@ body:
         Fill this in and submit. Within a minute a bot comments with either the problems to fix (edit the issue
         to retry) or a link to open the pull request with your request file. The pull request is where the IP
         range is allocated, the plan is shown and the platform team approves. Everything you can set is
-        described in [requests/README.md](../blob/main/requests/README.md).
+        described in [requests/README.md](https://github.com/sk-haaga/azure-lz-vending/blob/main/requests/README.md).
 
         Region is Poland Central, the only region the platform allows.
   - type: input
@@ -119,5 +119,6 @@ body:
     id: database
     attributes:
       label: "AKS: database"
-      description: aks-migration only. postgresql gives each installation its own server, signed in to without passwords.
-      options: [none, postgresql]
+      # "None" is added by GitHub (the field is optional) and can't be listed.
+      description: aks-migration only. postgresql gives each installation its own server, signed in to without passwords; leave at None for no database.
+      options: [postgresql]
