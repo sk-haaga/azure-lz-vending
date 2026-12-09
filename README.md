@@ -19,8 +19,24 @@ existing (VM-based) installation onto AKS with Helm and GitOps.
 | 2 | Connectivity: hub network, private DNS | Done |
 | 3 | Vending engine: request schema, validation, IPAM, plan and apply pipelines | Done |
 | 4 | AKS migration landing zone type and sample installation | Done |
-| 5 | Lifecycle: drift detection, decommission, self-service, inventory, lead time | In progress |
+| 5 | Lifecycle: drift detection, decommission, self-service, inventory, lead time | Done |
 | 6 | Documentation and demo | Planned |
+
+### Measured lead time
+
+From opening a request's pull request to the applied landing zone, from GitHub's own
+timestamps (`scripts/lead-time.sh`):
+
+| Landing zone | Type | Review | Provisioning | Lead time |
+| --- | --- | --- | --- | --- |
+| `lz-scratch-dev` | sandbox, requested through the issue form | 4 min | 2 min | **6 min** |
+| `lz-orders-dev` | corp | 9 min | 3 min | **12 min** |
+| `lz-legacy-dev` | aks-migration | 7 min | 6 h 56 min | **7 h 4 min** |
+
+`lz-legacy-dev` counts until its first successful apply. That took most of a day because
+the AKS type was still being built: a policy assignment error, a second node and a missing
+role were fixed in between. `lz-scratch-dev` was also decommissioned through a pull request
+and is listed under "Retired" in the [inventory](docs/inventory.md).
 
 ## Design principles
 
