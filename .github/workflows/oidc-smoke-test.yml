@@ -1,0 +1,62 @@
+name: oidc-smoke-test
+
+# Proves that each pipeline identity can sign in with OIDC (no secrets) and
+# reach the state container with exactly the access it should have.
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  SA: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
+  CT: ${{ vars.TF_STATE_CONTAINER }}
+
+jobs:
+  plan-identity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID_PLAN }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Read access works
+        run: |
+          az account show --query "{subscription:name, signedInAs:user.name}" -o table
+          az storage blob list --account-name "$SA" -c "$CT" --auth-mode login --query "[].name" -o tsv
+      - name: Write access is refused
+        run: |
+          echo test > probe.txt
+          if az storage blob upload --account-name "$SA" -c "$CT" -n probe.txt -f probe.txt --auth-mode login --overwrite 2>/dev/null; then
+            echo "::error::plan identity could write to state"; exit 1
+          fi
+          echo "Write refused, as expected."
+
+  apply-identity:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID_APPLY }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Write access works
+        run: |
+          echo "probe $(date -u +%FT%TZ)" > probe.txt
+          az storage blob upload --account-name "$SA" -c "$CT" -n smoke-test/apply.txt -f probe.txt --auth-mode login --overwrite -o none
+          az storage blob delete --account-name "$SA" -c "$CT" -n smoke-test/apply.txt --auth-mode login -o none
+          echo "Apply identity can write state."
+
+  platform-identity:
+    runs-on: ubuntu-latest
+    environment: platform
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID_PLATFORM }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - run: az account show --query "{subscription:name, signedInAs:user.name}" -o table

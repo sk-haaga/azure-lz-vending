@@ -1,0 +1,54 @@
+# Azure Landing Zone Vending
+
+Self-service Azure landing zones from a reviewed request file. A workload team
+submits a short YAML request in a pull request; automated checks validate it,
+a Terraform plan is posted for review, and after approval a pipeline builds a
+governed landing zone: placement under the right management group, a spoke
+network peered to the hub, role assignments, a budget, tags, logging and a
+deployment identity for the team's own pipeline.
+
+The project also includes an **AKS migration** landing zone type that moves an
+existing (VM-based) installation onto AKS with Helm and GitOps.
+
+## Status
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 0 | Bootstrap: state storage, pipeline identities (OIDC), GitHub environments | In progress |
+| 1 | Platform governance: management groups, policies, logging | Planned |
+| 2 | Connectivity: hub network, private DNS | Planned |
+| 3 | Vending engine: request schema, validation, IPAM, plan and apply pipelines | Planned |
+| 4 | AKS migration landing zone type and sample installation | Planned |
+| 5 | Lifecycle: drift detection, decommission, inventory | Planned |
+| 6 | Documentation and demo | Planned |
+
+## Design principles
+
+- **Git is the source of truth.** Every landing zone is a file in `requests/`; every change is a pull request.
+- **No secrets.** All pipelines sign in to Azure with OpenID Connect and user-assigned managed identities.
+- **Least privilege.** Pull request checks only read; only the approved apply job writes, and it can assign only an allowed list of roles.
+- **Guardrails, not gates.** Azure Policy enforces rules; policies start in audit mode and move to deny after review.
+- **Small blast radius.** One Terraform state file per landing zone.
+
+## Demo environment
+
+The demo runs on a single Azure for Students subscription in **Poland Central**,
+so landing zones are vended as resource groups inside that subscription
+("resource group mode"). The same code supports subscription pool mode and
+subscription alias mode for real organisations; see
+[ADR-0006](docs/adr/0006-resource-group-vending-mode.md).
+
+## Repository layout
+
+```text
+bootstrap/        One-time setup, run locally: state storage and pipeline identities
+scripts/          Helper scripts (GitHub configuration)
+docs/adr/         Architecture decision records
+.github/workflows Pipelines
+```
+
+More folders (`platform/`, `modules/`, `requests/`, `tools/`, `gitops/`) arrive in later phases.
+
+## Getting started (Phase 0)
+
+See [bootstrap/README.md](bootstrap/README.md).
