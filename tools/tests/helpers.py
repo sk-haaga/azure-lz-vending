@@ -48,8 +48,10 @@ def request_yaml(name: str = "lz-orders-dev", kind: str = "corp", **overrides) -
         values["expiry"] = (dt.date.today() + dt.timedelta(days=10)).isoformat()
     if kind == "aks-migration":
         values["extra"] = (
-            "  aks:\n    nodeCount: 1\n    nodeSize: Standard_B2s_v2\n    installations:\n      - customer-a\n"
+            f"  aks:\n    nodeCount: {overrides.pop('node_count', 1)}\n    nodeSize: Standard_B2s_v2\n"
+            f"    installations:\n      - {overrides.pop('installation', 'customer-a')}\n"
         )
+    group = overrides.pop("group", GROUP)
     values.update(overrides)
     return (
         "apiVersion: lzvending/v1\n"
@@ -59,7 +61,7 @@ def request_yaml(name: str = "lz-orders-dev", kind: str = "corp", **overrides) -
         f"  type: {values['type']}\n"
         f"  environment: {values['environment']}\n"
         "  workload: orders\n"
-        f"  owner:\n    team: orders-team\n    email: owner@example.com\n    entraGroupObjectId: {GROUP}\n"
+        f"  owner:\n    team: orders-team\n    email: owner@example.com\n    entraGroupObjectId: {group}\n"
         "  costCenter: CC-1001\n"
         f"  dataClassification: {values['classification']}\n"
         f"  region: {values['region']}\n"

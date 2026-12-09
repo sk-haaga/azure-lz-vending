@@ -51,6 +51,13 @@ SANDBOX_MAX_BUDGET = 100
 FINANCE_REVIEW_ABOVE = 500
 SECURITY_REVIEW_TYPES = {"online", "aks-migration"}
 
+# AKS capacity: the subscription's vCPU quota for the node family, and the
+# vCPUs of each allowed size. Upgrades add one node, so (nodes + 1) must fit.
+AKS_VCPU_QUOTA = 4
+AKS_NODE_VCPUS = {"Standard_B2s_v2": 2, "Standard_D2s_v5": 2}
+RESERVED_NAMESPACES = {"default", "cluster-config", "flux-system", "gatekeeper-system", "azure-arc"}
+PLACEHOLDER_GROUP = "00000000-0000-0000-0000-000000000000"
+
 
 def _plain(value):
     """ruamel objects to plain Python, so jsonschema sees ordinary types."""
@@ -106,10 +113,32 @@ def rule_errors(request: dict, today: dt.date) -> list[str]:
     elif expiry:
         errors.append("expiry is only used for sandbox landing zones; leave it empty")
 
+    if str(spec["owner"]["entraGroupObjectId"]) == PLACEHOLDER_GROUP:
+        errors.append("owner.entraGroupObjectId is still the placeholder; use your team's Entra group object ID")
+
     if kind == "aks-migration" and "aks" not in spec:
         errors.append("aks settings (nodeCount, nodeSize, installations) are required for type aks-migration")
     if kind != "aks-migration" and "aks" in spec:
         errors.append("aks settings are only allowed for type aks-migration")
+    if kind == "aks-migration" and "aks" in spec:
+        errors.extend(aks_errors(spec["aks"]))
+    return errors
+
+
+def aks_errors(aks: dict) -> list[str]:
+    """Capacity and naming rules the schema can't express."""
+    errors = []
+    vcpus = AKS_NODE_VCPUS.get(aks["nodeSize"])
+    if vcpus is not None:
+        needed = (int(aks["nodeCount"]) + 1) * vcpus
+        if needed > AKS_VCPU_QUOTA:
+            errors.append(
+                f"aks.nodeCount {aks['nodeCount']} of {aks['nodeSize']} needs {needed} vCPUs including the "
+                f"upgrade node; the quota is {AKS_VCPU_QUOTA}"
+            )
+    for name in aks["installations"]:
+        if name in RESERVED_NAMESPACES or name.startswith("kube-"):
+            errors.append(f"aks.installations: '{name}' is a system namespace; choose another name")
     return errors
 
 

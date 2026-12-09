@@ -86,9 +86,14 @@ def allocate(plan: dict, requests: list[dict], today: str) -> list[dict]:
         name = request_name(request)
         if not name or not is_active(request) or name in existing:
             continue
-        spec = request["spec"]
-        pool_name = POOL_FOR_TYPE[spec["type"]]
-        cidr = next_free(plan, pool_name, int(spec["network"]["size"]))
+        try:
+            spec = request["spec"]
+            pool_name = POOL_FOR_TYPE[spec["type"]]
+            size = int(spec["network"]["size"])
+        except (KeyError, TypeError, ValueError):
+            # Not a well-formed request; validate.py reports why. No range for it.
+            continue
+        cidr = next_free(plan, pool_name, size)
         entry = CommentedMap()
         entry["name"] = name
         entry["type"] = spec["type"]

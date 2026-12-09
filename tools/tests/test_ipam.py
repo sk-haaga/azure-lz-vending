@@ -87,3 +87,9 @@ def test_check_on_the_real_plan_has_no_hub_problems():
     assert errors == []
     for name, cidr in plan["hub"]["subnets"].items():
         assert ipaddress.ip_network(cidr).subnet_of(ipaddress.ip_network(plan["hub"]["cidr"])), name
+
+
+def test_malformed_request_is_skipped_not_crashed(tmp_path):
+    broken = "apiVersion: lzvending/v1\nkind: LandingZoneRequest\nmetadata:\n  name: lz-broken-dev\nspec: {}\n"
+    _, _, plan = allocate_files(tmp_path, {"lz-broken-dev.yaml": broken, "lz-orders-dev.yaml": request_yaml()})
+    assert [a["name"] for a in plan["allocations"]] == ["lz-orders-dev"]

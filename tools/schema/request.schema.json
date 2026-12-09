@@ -106,7 +106,8 @@
               "type": "array",
               "minItems": 1,
               "uniqueItems": true,
-              "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" }
+              "description": "One entry per customer installation. The name is the namespace and part of the identity and Key Vault names, so at most 15 characters.",
+              "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 15 }
             }
           }
         }

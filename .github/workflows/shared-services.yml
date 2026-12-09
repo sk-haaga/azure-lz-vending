@@ -1,0 +1,32 @@
+name: shared-services
+
+# Platform services shared by all landing zones (shared-services/): for now,
+# the container registry that AKS migration clusters pull from.
+on:
+  pull_request:
+    paths:
+      - "shared-services/**"
+      - ".github/workflows/shared-services.yml"
+      - ".github/workflows/terraform-stack.yml"
+  push:
+    branches: [main]
+    paths:
+      - "shared-services/**"
+      - ".github/workflows/shared-services.yml"
+      - ".github/workflows/terraform-stack.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: shared-services
+  cancel-in-progress: false
+
+jobs:
+  shared:
+    uses: ./.github/workflows/terraform-stack.yml
+    with:
+      stack: shared-services
