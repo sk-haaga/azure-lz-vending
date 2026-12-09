@@ -28,7 +28,8 @@ for file in requests/*.y*ml requests/archive/*.y*ml; do
   read -r number opened merged <<<"$pr"
 
   applied=""
-  for id in $(jq -r --arg m "$merged" '.[] | select(.createdAt >= $m) | .databaseId' <<<"$runs"); do
+  # jq.exe on Windows ends lines with CRLF; the CR would end up in the URL.
+  for id in $(jq -r --arg m "$merged" '.[] | select(.createdAt >= $m) | .databaseId' <<<"$runs" | tr -d '\r'); do
     applied=$(gh run view "$id" --repo "$repo" --json jobs \
       --jq ".jobs[] | select(.name == \"apply ($name)\" and .conclusion == \"success\") | .completedAt" | head -1)
     [ -n "$applied" ] && break
