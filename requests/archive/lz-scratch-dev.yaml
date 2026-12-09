@@ -3,8 +3,10 @@ apiVersion: lzvending/v1
 kind: LandingZoneRequest
 metadata:
   name: lz-scratch-dev
+  decommissionedOn: '2026-12-09'
+  releasedRange: 10.200.0.0/24
 spec:
-  status: decommission
+  status: decommissioned
   type: sandbox
   environment: dev
   workload: "scratch-test"
