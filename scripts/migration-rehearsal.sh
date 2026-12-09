@@ -47,7 +47,10 @@ awk -v rows="$ROWS" -v ns="$NS" 'BEGIN {
 echo "    $(wc -c < "$WORK/orders.csv") bytes, sha256 $(sha256sum "$WORK/orders.csv" | cut -c1-16)…"
 
 echo "2/4 Move the export into namespace $NS"
-kubectl create configmap "$JOB-export" -n "$NS" --from-file=orders.csv="$WORK/orders.csv" >/dev/null
+export_file="$WORK/orders.csv"
+# kubectl.exe on Windows can't read Git Bash paths such as /tmp/...
+command -v cygpath >/dev/null 2>&1 && export_file="$(cygpath -w "$export_file")"
+kubectl create configmap "$JOB-export" -n "$NS" --from-file=orders.csv="$export_file" >/dev/null
 
 echo "3/4 Import with $IMAGE"
 kubectl apply -f - >/dev/null <<YAML
