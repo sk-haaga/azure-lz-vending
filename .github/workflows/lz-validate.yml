@@ -62,25 +62,43 @@ jobs:
       - name: Unit tests
         run: python -m pytest -q tools/tests
 
-      # The platform, not the team, picks the IP range. A new range is committed
-      # to this branch so the reviewed pull request contains it.
-      - name: Allocate IP ranges
+      # A landing zone is retired by setting status: decommission, which plans
+      # and applies a destroy. Deleting its file would orphan the resources.
+      - name: No deleted request files
+        run: |
+          deleted=$(git diff --name-only --diff-filter=D "origin/${{ github.base_ref }}...HEAD" -- 'requests/*.yaml' 'requests/*.yml')
+          if [ -n "$deleted" ]; then
+            for file in $deleted; do
+              echo "::error file=$file::Don't delete a request file. Set spec.status to decommission instead: the pipeline destroys the landing zone, then archives the file."
+            done
+            exit 1
+          fi
+
+      # The platform, not the team, picks the IP range. A new range, and the
+      # inventory that lists it, are committed to this branch so the reviewed
+      # pull request contains them.
+      - name: Allocate IP ranges and update the inventory
         id: allocate
         run: |
           python tools/ipam.py allocate
-          if ! git diff --quiet -- ipam/allocations.yaml; then
+          python tools/inventory.py
+          if [ -n "$(git status --porcelain -- ipam/allocations.yaml docs/inventory.md)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add ipam/allocations.yaml
-            git commit -m "Allocate IP ranges for new landing zones"
+            git add ipam/allocations.yaml docs/inventory.md
+            git commit -m "Allocate IP ranges and update the inventory"
             git push origin "HEAD:${{ github.head_ref }}"
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      # Review labels come from the requests this pull request changes only.
       - name: Check requests
         id: check
         continue-on-error: true
-        run: python tools/validate.py --report report.md --labels labels.txt
+        run: |
+          changed=$(git diff --name-only --diff-filter=AMR "origin/${{ github.base_ref }}...HEAD" -- 'requests/*.yaml' 'requests/*.yml' \
+            | sed -E 's#^requests/##; s#\.ya?ml$##' | paste -sd, -)
+          python tools/validate.py --report report.md --labels labels.txt --labels-for "$changed"
 
       - name: Post results and review labels
         if: always()
@@ -99,20 +117,20 @@ jobs:
           echo "::error::One or more requests are invalid; see the comment on the pull request."
           exit 1
 
-      # A change to shared code (modules, root module) can change every landing
-      # zone, so all active ones are planned; otherwise only changed requests.
+      # Changed requests (including ones being decommissioned) are planned. A
+      # change to shared code (modules, root module) can change every landing
+      # zone, so then all active ones are planned as well.
       - name: Changed landing zones
         id: changed
         run: |
           base="origin/${{ github.base_ref }}"
           active() { grep -L -E '^\s*status:\s*decommission' requests/*.y*ml 2>/dev/null | sed -E 's#^requests/##; s#\.ya?ml$##'; }
+          list=$(git diff --name-only --diff-filter=AMR "$base...HEAD" -- 'requests/*.yaml' 'requests/*.yml' \
+            | sed -E 's#^requests/##; s#\.ya?ml$##')
           if git diff --name-only "$base...HEAD" -- modules landing-zones ':(exclude)*.md' | grep -q .; then
-            list=$(active)
-          else
-            list=$(git diff --name-only --diff-filter=AMR "$base...HEAD" -- 'requests/*.yaml' 'requests/*.yml' \
-              | sed -E 's#^requests/##; s#\.ya?ml$##')
+            list="$list $(active)"
           fi
-          names=$(printf '%s\n' $list | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          names=$(printf '%s\n' $list | sort -u | jq -R -s -c 'split("\n") | map(select(length > 0))')
           echo "names=$names" >> "$GITHUB_OUTPUT"
           echo "Landing zones to plan: $names"
 
@@ -168,11 +186,17 @@ jobs:
       - name: Validate
         run: terraform validate -no-color
 
-      # Read-only identity: plans run without the state lock.
+      # Read-only identity: plans run without the state lock. A request marked
+      # decommission is planned as a destroy.
       - name: Plan
         run: |
+          mode=""
+          if grep -qE '^\s*status:\s*decommission' "../requests/${{ matrix.lz }}.yaml"; then
+            mode="-destroy"
+            echo "DECOMMISSION=true" >> "$GITHUB_ENV"
+          fi
           set +e
-          terraform plan -lock=false -no-color -detailed-exitcode \
+          terraform plan $mode -lock=false -no-color -detailed-exitcode \
             -var "request_file=../requests/${{ matrix.lz }}.yaml" -out=tfplan > plan.log 2>&1
           code=$?
           set -e
@@ -187,7 +211,7 @@ jobs:
           jq -r '.resource_changes[] | select(.change.actions != ["no-op"]) | "\(.change.actions | join("+"))  \(.address)"' \
             plan.json > changes.txt
           {
-            echo "### Plan for \`${{ matrix.lz }}\`"
+            echo "### Plan for \`${{ matrix.lz }}\`${DECOMMISSION:+ (decommission: everything is destroyed)}"
             echo
             echo "**${summary:-No summary line found}**"
             echo
@@ -203,8 +227,10 @@ jobs:
           gh pr comment "$PR" --body-file plan.md
 
       # A plan that deletes or replaces anything needs the allow-destroy label,
-      # which only the platform team sets.
+      # which only the platform team sets. A decommission is a destroy by
+      # intent: the status change itself is reviewed.
       - name: Destroy guard
+        if: env.DECOMMISSION != 'true'
         run: |
           deletes=$(jq '[.resource_changes[] | select(.change.actions | index("delete"))] | length' plan.json)
           if [ "$deletes" -gt 0 ] && [ "$ALLOW_DESTROY" != "true" ]; then

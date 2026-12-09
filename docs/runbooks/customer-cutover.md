@@ -4,6 +4,16 @@ For an installation that already has its landing zone entries (identity, Key
 Vault, database) and its folder in `gitops/installations/`, running in
 parallel with the old VM. Times in brackets come from a rehearsal.
 
+## Rehearsal results
+
+| Date | Installation | Rows | Match | Load | In the job | End to end | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-09 | customer-a | 15,000 | yes (SHA-256 equal) | 0.05 s (about 278,000 rows/s) | 0.43 s | 23 s | Synthetic rows of about 60 bytes; most of the end-to-end time is moving the export and starting the job |
+
+Small synthetic rows load far faster than a real customer's data with wider
+rows and indexes, so the next rehearsal uses a production-size export before a
+window is agreed.
+
 ## Before the day
 
 1. **Rehearse** at least twice with an export of production size:

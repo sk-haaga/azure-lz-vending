@@ -1,0 +1,123 @@
+name: Landing zone request
+description: Ask for a new landing zone. The answers become a request file; validation and review happen in its pull request.
+title: "Landing zone: "
+labels: ["landing-zone-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Fill this in and submit. Within a minute a bot comments with either the problems to fix (edit the issue
+        to retry) or a link to open the pull request with your request file. The pull request is where the IP
+        range is allocated, the plan is shown and the platform team approves. Everything you can set is
+        described in [requests/README.md](../blob/main/requests/README.md).
+
+        Region is Poland Central, the only region the platform allows.
+  - type: input
+    id: short
+    attributes:
+      label: Short name
+      description: Lowercase letters, digits and hyphens. The landing zone becomes lz-<short name>-<environment>.
+      placeholder: reports
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: Landing zone type
+      description: corp (internal, peered), online (internet-facing), aks-migration (AKS cluster for migrated installations), sandbox (isolated, expires)
+      options: [corp, online, aks-migration, sandbox]
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      options: [dev, test, prod]
+    validations:
+      required: true
+  - type: input
+    id: workload
+    attributes:
+      label: Workload
+      description: Lowercase letters, digits and hyphens.
+      placeholder: reports-api
+    validations:
+      required: true
+  - type: input
+    id: team
+    attributes:
+      label: Owning team
+      placeholder: reports-team
+    validations:
+      required: true
+  - type: input
+    id: email
+    attributes:
+      label: Team email
+      description: Budget alerts go here.
+    validations:
+      required: true
+  - type: input
+    id: group
+    attributes:
+      label: Owner group object ID
+      description: Object ID of the team's Entra group. It gets Contributor on the landing zone.
+      placeholder: 00000000-0000-0000-0000-000000000000
+    validations:
+      required: true
+  - type: input
+    id: cost-center
+    attributes:
+      label: Cost center
+      placeholder: CC-1234
+    validations:
+      required: true
+  - type: dropdown
+    id: classification
+    attributes:
+      label: Data classification
+      description: confidential adds a security review.
+      options: [internal, confidential, public]
+    validations:
+      required: true
+  - type: input
+    id: budget
+    attributes:
+      label: Monthly budget (EUR)
+      description: Whole euros. Over 500 adds a finance review; sandboxes are capped at 100.
+      placeholder: "50"
+    validations:
+      required: true
+  - type: input
+    id: expiry
+    attributes:
+      label: Expiry (sandbox only)
+      description: YYYY-MM-DD, at most 30 days ahead. Leave empty for other types.
+  - type: input
+    id: github-subject
+    attributes:
+      label: Pipeline OIDC subject (optional)
+      description: The team's GitHub workflow that deploys into the landing zone, for example repo:org@123/app@456:environment:prod.
+  - type: input
+    id: installations
+    attributes:
+      label: "AKS: customer installations"
+      description: aks-migration only. Comma-separated, for example customer-a, customer-b.
+  - type: dropdown
+    id: node-count
+    attributes:
+      label: "AKS: nodes"
+      description: aks-migration only.
+      options: ["2", "1", "3"]
+  - type: dropdown
+    id: node-size
+    attributes:
+      label: "AKS: node size"
+      description: aks-migration only.
+      options: [Standard_B2s_v2, Standard_D2s_v5]
+  - type: dropdown
+    id: database
+    attributes:
+      label: "AKS: database"
+      description: aks-migration only. postgresql gives each installation its own server, signed in to without passwords.
+      options: [none, postgresql]

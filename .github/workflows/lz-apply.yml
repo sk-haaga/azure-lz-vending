@@ -3,7 +3,9 @@ name: lz-apply
 # Main-branch side of vending. After approval in the "production" environment,
 # each changed landing zone is planned again with the apply identity, checked
 # by the destroy guard and applied. A change to the shared module or root
-# module re-applies every active landing zone.
+# module re-applies every active landing zone. A request marked decommission
+# is destroyed, then archived: its file moves to requests/archive/, its range
+# is released and the inventory is updated, in one commit to main.
 on:
   push:
     branches: [main]
@@ -26,7 +28,7 @@ on:
 
 permissions:
   id-token: write
-  contents: read
+  contents: write   # the archive commit after a decommission
 
 # One apply run at a time; never cancel one halfway.
 concurrency:
@@ -72,13 +74,14 @@ jobs:
           active() { grep -L -E '^\s*status:\s*decommission' requests/*.y*ml 2>/dev/null | sed -E 's#^requests/##; s#\.ya?ml$##'; }
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             if [ -n "$INPUT" ]; then list="$INPUT"; else list=$(active); fi
-          elif git diff --name-only "$BEFORE" HEAD -- modules landing-zones ':(exclude)*.md' | grep -q .; then
-            list=$(active)   # shared code changed: every landing zone
           else
             list=$(git diff --name-only --diff-filter=AMR "$BEFORE" HEAD -- 'requests/*.yaml' 'requests/*.yml' \
               | sed -E 's#^requests/##; s#\.ya?ml$##')
+            if git diff --name-only "$BEFORE" HEAD -- modules landing-zones ':(exclude)*.md' | grep -q .; then
+              list="$list $(active)"   # shared code changed: every landing zone
+            fi
           fi
-          names=$(printf '%s\n' $list | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          names=$(printf '%s\n' $list | sort -u | jq -R -s -c 'split("\n") | map(select(length > 0))')
           echo "names=$names" >> "$GITHUB_OUTPUT"
           echo "Landing zones: $names"
 
@@ -110,12 +113,17 @@ jobs:
         run: terraform init -backend-config=backend.hcl -backend-config="key=landing-zones/${{ matrix.lz }}.tfstate"
 
       # Plan again after approval: the pull request plan was reviewed, but Azure
-      # or main may have moved since.
+      # or main may have moved since. A decommission is planned as a destroy.
       - name: Plan
         id: plan
         run: |
+          mode=""
+          if grep -qE '^\s*status:\s*decommission' "../requests/${{ matrix.lz }}.yaml"; then
+            mode="-destroy"
+            echo "DECOMMISSION=true" >> "$GITHUB_ENV"
+          fi
           set +e
-          terraform plan -no-color -detailed-exitcode \
+          terraform plan $mode -no-color -detailed-exitcode \
             -var "request_file=../requests/${{ matrix.lz }}.yaml" -out=tfplan > plan.log 2>&1
           code=$?
           set -e
@@ -128,7 +136,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Destroy guard
-        if: steps.plan.outputs.changes == 'true'
+        if: steps.plan.outputs.changes == 'true' && env.DECOMMISSION != 'true'
         run: |
           terraform show -json tfplan > plan.json
           deletes=$(jq '[.resource_changes[] | select(.change.actions | index("delete"))] | length' plan.json)
@@ -143,9 +151,43 @@ jobs:
         run: terraform apply -no-color tfplan
 
       - name: Landing zone details
+        if: env.DECOMMISSION != 'true'
         run: |
           {
             echo '```json'
             terraform output -json landing_zone
             echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # After a successful destroy: archive the request, release the range,
+      # update the inventory, and remove the empty state file.
+      - uses: actions/setup-python@v7
+        if: env.DECOMMISSION == 'true'
+        with:
+          python-version: "3.13"
+
+      - uses: azure/login@v3
+        if: env.DECOMMISSION == 'true'
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID_APPLY }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Archive the landing zone
+        if: env.DECOMMISSION == 'true'
+        working-directory: .
+        run: |
+          pip install -q -r tools/requirements.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main && git checkout -B main origin/main
+          python tools/archive.py "${{ matrix.lz }}"
+          git add -A requests ipam/allocations.yaml docs/inventory.md
+          git commit -m "Decommissioned ${{ matrix.lz }}: request archived, IP range released"
+          git push origin main
+          az storage blob delete --auth-mode login --account-name "${{ vars.TF_STATE_STORAGE_ACCOUNT }}" \
+            --container-name "${{ vars.TF_STATE_CONTAINER }}" --name "landing-zones/${{ matrix.lz }}.tfstate" || true
+          {
+            echo "### ${{ matrix.lz }} decommissioned"
+            echo "Destroyed, request moved to \`requests/archive/\`, IP range released, inventory updated."
           } >> "$GITHUB_STEP_SUMMARY"

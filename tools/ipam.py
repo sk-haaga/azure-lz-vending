@@ -106,6 +106,17 @@ def allocate(plan: dict, requests: list[dict], today: str) -> list[dict]:
     return added
 
 
+def release(plan: dict, name: str) -> dict | None:
+    """Remove a landing zone's range from the plan, so the pool can reuse it.
+    Returns the released entry, or None if it had none."""
+    allocations = plan.get("allocations") or []
+    for index, entry in enumerate(allocations):
+        if entry.get("name") == name:
+            del allocations[index]
+            return entry
+    return None
+
+
 def check(plan: dict, requests: list[dict]) -> list[str]:
     """Every problem with the plan, as readable messages. Empty means valid."""
     errors: list[str] = []
@@ -188,6 +199,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("check", help="validate the whole plan")
     show = sub.add_parser("show", help="print the range of one landing zone")
     show.add_argument("name")
+    rel = sub.add_parser("release", help="free the range of a destroyed landing zone")
+    rel.add_argument("name")
     args = parser.parse_args(argv)
 
     plan = load_yaml(args.file)
@@ -200,6 +213,18 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
         print(f"{args.name}: no range allocated", file=sys.stderr)
         return 1
+
+    if args.command == "release":
+        if any(request_name(r) == args.name and is_active(r) for r in requests):
+            print(f"error: {args.name} is still active; set status: decommission and destroy it first", file=sys.stderr)
+            return 1
+        entry = release(plan, args.name)
+        if entry is None:
+            print(f"{args.name}: no range to release")
+            return 0
+        save_yaml(plan, args.file)
+        print(f"released {entry['cidr']} from {args.name}")
+        return 0
 
     if args.command == "allocate":
         try:
