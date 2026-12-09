@@ -50,3 +50,8 @@ allocations:
     pool: aks-migration
     cidr: 10.100.32.0/23
     allocatedOn: '2026-12-09'
+  - name: lz-scratch-dev
+    type: sandbox
+    pool: sandbox
+    cidr: 10.200.0.0/24
+    allocatedOn: '2026-12-09'
