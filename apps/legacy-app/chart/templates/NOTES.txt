@@ -1,0 +1,6 @@
+legacy-app for {{ default .Release.Namespace .Values.installation }} is deployed as {{ include "legacy-app.fullname" . }}.
+
+Check it:
+  kubectl -n {{ .Release.Namespace }} get pods,svc -l app.kubernetes.io/instance={{ .Release.Name }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "legacy-app.fullname" . }} 8080:{{ .Values.service.port }}
+  curl -s localhost:8080/

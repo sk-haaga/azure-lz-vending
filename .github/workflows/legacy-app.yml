@@ -1,0 +1,175 @@
+name: legacy-app
+
+# The team's image pipeline for the AKS migration landing zone lz-legacy-dev.
+# Every change: test, build, scan. On main: push the scanned image to the
+# shared registry with the landing zone's own deployment identity.
+on:
+  pull_request:
+    paths:
+      - "apps/legacy-app/**"
+      - ".github/workflows/legacy-app.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/legacy-app/**"
+      - ".github/workflows/legacy-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: legacy-app-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_DIR: apps/legacy-app
+  IMAGE: legacy-app
+
+jobs:
+  build:
+    name: Test, build and scan
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: meta
+        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - name: Unit tests
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::run gofmt"; exit 1; }
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - uses: azure/setup-helm@v5
+
+      - name: Lint and render the chart
+        run: |
+          helm lint "$APP_DIR/chart" -f "$APP_DIR/chart/ci/test-values.yaml"
+          helm template legacy-app "$APP_DIR/chart" -f "$APP_DIR/chart/ci/test-values.yaml" \
+            --namespace customer-test > rendered.yaml
+          grep '^kind:' rendered.yaml | sort | uniq -c
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build the image
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ env.APP_DIR }}
+          build-args: VERSION=${{ steps.meta.outputs.tag }}
+          tags: ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
+          load: true
+          push: false
+          # Attestations need a registry; the SBOM below covers the contents.
+          provenance: false
+          sbom: false
+
+      # The gate: fixable HIGH or CRITICAL vulnerabilities stop the pipeline.
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+
+      - name: Scan the chart for misconfigurations
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: ${{ env.APP_DIR }}/chart
+          trivy-config: ${{ env.APP_DIR }}/trivy.yaml
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          format: table
+
+      - name: Software bill of materials
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
+          format: cyclonedx
+          output: sbom.cdx.json
+
+      # The push job pushes exactly this image; it never rebuilds.
+      - name: Save the scanned image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: docker save "$IMAGE:${{ steps.meta.outputs.tag }}" | gzip > image.tar.gz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: legacy-app-${{ steps.meta.outputs.tag }}
+          path: |
+            sbom.cdx.json
+            image.tar.gz
+          if-no-files-found: ignore
+          retention-days: 7
+
+  push:
+    name: Push to the shared registry
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # The landing zone's deployment identity trusts only this environment.
+    environment: lz-legacy-dev
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      REGISTRY: ${{ vars.REGISTRY }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: legacy-app-${{ needs.build.outputs.tag }}
+
+      - name: Load the scanned image
+        run: gunzip -c image.tar.gz | docker load
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Exchange the Entra ID token for a registry token. AcrPush is enough;
+      # the identity can't even read the registry's Azure resource.
+      - name: Sign in to the registry
+        run: |
+          aad=$(az account get-access-token --query accessToken -o tsv)
+          echo "::add-mask::$aad"
+          refresh=$(curl -sSf -X POST "https://$REGISTRY/oauth2/exchange" \
+            --data-urlencode "grant_type=access_token" \
+            --data-urlencode "service=$REGISTRY" \
+            --data-urlencode "tenant=${{ vars.AZURE_TENANT_ID }}" \
+            --data-urlencode "access_token=$aad" | jq -r .refresh_token)
+          echo "::add-mask::$refresh"
+          echo "$refresh" | docker login "$REGISTRY" -u 00000000-0000-0000-0000-000000000000 --password-stdin
+
+      - name: Push
+        id: push
+        run: |
+          docker tag "$IMAGE:$TAG" "$REGISTRY/$IMAGE:$TAG"
+          docker push "$REGISTRY/$IMAGE:$TAG"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$REGISTRY/$IMAGE:$TAG" | cut -d@ -f2)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Image pushed"
+            echo ""
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Repository | \`$REGISTRY/$IMAGE\` |"
+            echo "| Tag | \`$TAG\` |"
+            echo "| Digest | \`$digest\` |"
+            echo ""
+            echo "Installations deploy the digest, not the tag."
+          } >> "$GITHUB_STEP_SUMMARY"

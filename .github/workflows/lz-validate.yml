@@ -10,6 +10,7 @@ on:
       - "ipam/**"
       - "tools/**"
       - "modules/**"
+      - "!modules/**/*.md"
       - "landing-zones/**"
       - ".github/workflows/lz-validate.yml"
 
@@ -105,7 +106,7 @@ jobs:
         run: |
           base="origin/${{ github.base_ref }}"
           active() { grep -L -E '^\s*status:\s*decommission' requests/*.y*ml 2>/dev/null | sed -E 's#^requests/##; s#\.ya?ml$##'; }
-          if git diff --name-only "$base...HEAD" -- modules landing-zones | grep -q .; then
+          if git diff --name-only "$base...HEAD" -- modules landing-zones ':(exclude)*.md' | grep -q .; then
             list=$(active)
           else
             list=$(git diff --name-only --diff-filter=AMR "$base...HEAD" -- 'requests/*.yaml' 'requests/*.yml' \

@@ -45,7 +45,7 @@ Hyphens in installation names become underscores in variable names.
 
 | Setting | Demo | Production |
 | --- | --- | --- |
-| Tier and nodes | Free, one 2-vCPU node | Standard (uptime SLA), separate system and user pools across three zones |
+| Tier and nodes | Free, two 2-vCPU nodes (the system add-ons reserve almost all of one) | Standard (uptime SLA), separate system and user pools across three zones |
 | API server | Public, limited to admin IPs | Private cluster or API server VNet integration |
 | Egress | Cluster load balancer (ADR-0007) | User-defined route through the hub firewall |
 | Key Vault | Purge protection off, 7-day soft delete | Purge protection on, 90 days |

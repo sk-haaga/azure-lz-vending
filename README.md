@@ -18,7 +18,7 @@ existing (VM-based) installation onto AKS with Helm and GitOps.
 | 1 | Platform governance: management groups, policies, logging | Done |
 | 2 | Connectivity: hub network, private DNS | Done |
 | 3 | Vending engine: request schema, validation, IPAM, plan and apply pipelines | Done |
-| 4 | AKS migration landing zone type and sample installation | In progress (4a: cluster, registry, Flux) |
+| 4 | AKS migration landing zone type and sample installation | In progress (4a cluster, registry, Flux: done; 4b app image pipeline) |
 | 5 | Lifecycle: drift detection, decommission, inventory | Planned |
 | 6 | Documentation and demo | Planned |
 
@@ -51,12 +51,13 @@ tools/            Request schema, validator and IP allocation, with tests
 modules/          landing-zone: wraps avm-ptn-alz-sub-vending; aks-workload: the AKS migration type
 landing-zones/    Root module, run once per request with its own state
 gitops/           What Flux runs inside AKS migration clusters: one folder per cluster and per installation
-scripts/          Helper scripts (GitHub configuration)
+apps/             Sample application moved by the AKS migration type (legacy-app)
+scripts/          Helper scripts: GitHub configuration, a landing zone team's GitHub environment
 docs/adr/         Architecture decision records
 .github/workflows Pipelines
 ```
 
-The sample application (`apps/`) arrives in Phase 4b.
+`apps/legacy-app/` is the sample application that the AKS migration type moves: Go service, Dockerfile, Helm chart, and its own image pipeline (`.github/workflows/legacy-app.yml`).
 
 ## Getting started
 
@@ -66,3 +67,4 @@ The sample application (`apps/`) arrives in Phase 4b.
 4. [shared-services/README.md](shared-services/README.md): shared container registry, deployed by the `shared-services` pipeline.
 5. [requests/README.md](requests/README.md): how a team requests a landing zone.
 6. [modules/aks-workload/README.md](modules/aks-workload/README.md) and [gitops/README.md](gitops/README.md): the AKS migration type.
+7. [apps/legacy-app/README.md](apps/legacy-app/README.md): the migrated application, its chart and image pipeline.
