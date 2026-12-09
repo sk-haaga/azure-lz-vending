@@ -4,6 +4,7 @@ kind: LandingZoneRequest
 metadata:
   name: lz-scratch-dev
 spec:
+  status: decommission
   type: sandbox
   environment: dev
   workload: "scratch-test"
