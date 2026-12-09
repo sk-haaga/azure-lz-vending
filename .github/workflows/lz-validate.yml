@@ -76,7 +76,9 @@ jobs:
 
       # The platform, not the team, picks the IP range. A new range, and the
       # inventory that lists it, are committed to this branch so the reviewed
-      # pull request contains them.
+      # pull request contains them. GitHub holds the checks of a commit pushed
+      # with the workflow's own token until someone with write access approves
+      # them, so the pull request says so (ADR-0018).
       - name: Allocate IP ranges and update the inventory
         id: allocate
         run: |
@@ -88,6 +90,9 @@ jobs:
             git add ipam/allocations.yaml docs/inventory.md
             git commit -m "Allocate IP ranges and update the inventory"
             git push origin "HEAD:${{ github.head_ref }}"
+            gh pr comment "${{ github.event.pull_request.number }}" --body "I committed the IP allocation and the updated inventory to this branch ($(git rev-parse --short HEAD)); this run's plan already uses them.
+
+          GitHub holds the checks of a commit pushed by a workflow until someone with write access approves them. Click **Approve workflows to run** in the merge box and merge only after they pass. Pull the branch before you push again."
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 

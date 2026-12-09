@@ -27,5 +27,14 @@ uses that range.
 - Two pull requests that allocate at the same time edit the same lines; Git
   reports a conflict on the second, which is rebased and allocated again. The
   merge works as the lock.
-- The bot commit doesn't start a new pipeline run (GitHub's rule for its own
-  token), so the authors pull the branch before pushing again.
+- GitHub creates the runs for the bot's commit in an approval-required state
+  (its rule for commits pushed with a workflow's own token), and the bot says
+  so in the pull request. Someone with write access clicks **Approve workflows
+  to run**, so the commit that is merged has passed the checks. Unapproved runs
+  end as failed when the pull request is merged or closed. The plan of the
+  first run already covers the bot's commit, so approving costs a click and a
+  minute, not a second review.
+- Production pushes the commit with a GitHub App token instead: GitHub then
+  runs the checks without approval. That adds an app and its private key to
+  manage, which this demo avoids.
+- Authors pull the branch before pushing again.

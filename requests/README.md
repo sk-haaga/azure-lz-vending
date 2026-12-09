@@ -10,7 +10,9 @@ Then continue at step 2.
    The file name and `metadata.name` must match.
 2. Open a pull request. The `lz-validate` pipeline then:
    - allocates an IP range from the pool for your type and commits it to your branch, with the
-     updated [inventory](../docs/inventory.md) (pull the branch before you push again);
+     updated [inventory](../docs/inventory.md) (pull the branch before you push again). GitHub
+     holds the checks of that commit until someone with write access clicks **Approve workflows
+     to run** in the merge box; merge after they pass;
    - checks the request and comments the result;
    - adds `needs-security` or `needs-finance` when the request needs those reviews;
    - posts the Terraform plan for your landing zone.
