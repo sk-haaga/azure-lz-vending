@@ -1,0 +1,149 @@
+name: lz-apply
+
+# Main-branch side of vending. After approval in the "production" environment,
+# each changed landing zone is planned again with the apply identity, checked
+# by the destroy guard and applied. A change to the shared module or root
+# module re-applies every active landing zone.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "requests/**"
+      - "ipam/**"
+      - "modules/landing-zone/**"
+      - "landing-zones/**"
+      - ".github/workflows/lz-apply.yml"
+  workflow_dispatch:
+    inputs:
+      landing_zone:
+        description: Landing zone to apply again (for example lz-orders-dev); empty means all active ones
+        required: false
+      allow_destroy:
+        description: Allow a plan that deletes or replaces resources
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+# One apply run at a time; never cancel one halfway.
+concurrency:
+  group: lz-apply
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.17.3"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  ARM_USE_OIDC: "true"
+  ARM_USE_AZUREAD: "true"
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      names: ${{ steps.detect.outputs.names }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Check requests again
+        run: |
+          pip install -r tools/requirements.txt
+          python tools/validate.py
+
+      - name: Landing zones to apply
+        id: detect
+        env:
+          INPUT: ${{ github.event.inputs.landing_zone }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          active() { grep -L -E '^\s*status:\s*decommission' requests/*.y*ml 2>/dev/null | sed -E 's#^requests/##; s#\.ya?ml$##'; }
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ -n "$INPUT" ]; then list="$INPUT"; else list=$(active); fi
+          elif git diff --name-only "$BEFORE" HEAD -- modules/landing-zone landing-zones | grep -q .; then
+            list=$(active)   # shared code changed: every landing zone
+          else
+            list=$(git diff --name-only --diff-filter=AMR "$BEFORE" HEAD -- 'requests/*.yaml' 'requests/*.yml' \
+              | sed -E 's#^requests/##; s#\.ya?ml$##')
+          fi
+          names=$(printf '%s\n' $list | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+          echo "Landing zones: $names"
+
+  apply:
+    needs: detect
+    if: needs.detect.outputs.names != '[]'
+    runs-on: ubuntu-latest
+    environment: production
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        lz: ${{ fromJson(needs.detect.outputs.names) }}
+    defaults:
+      run:
+        working-directory: landing-zones
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_APPLY }}
+      ALLOW_DESTROY: ${{ github.event.inputs.allow_destroy == 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Init
+        run: terraform init -backend-config=backend.hcl -backend-config="key=landing-zones/${{ matrix.lz }}.tfstate"
+
+      # Plan again after approval: the pull request plan was reviewed, but Azure
+      # or main may have moved since.
+      - name: Plan
+        id: plan
+        run: |
+          set +e
+          terraform plan -no-color -detailed-exitcode \
+            -var "request_file=../requests/${{ matrix.lz }}.yaml" -out=tfplan > plan.log 2>&1
+          code=$?
+          set -e
+          cat plan.log
+          if [ "$code" -eq 1 ]; then exit 1; fi
+          echo "changes=$([ "$code" -eq 2 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          {
+            echo "### ${{ matrix.lz }}"
+            grep -E '^(Plan:|No changes\.)' plan.log | head -1
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Destroy guard
+        if: steps.plan.outputs.changes == 'true'
+        run: |
+          terraform show -json tfplan > plan.json
+          deletes=$(jq '[.resource_changes[] | select(.change.actions | index("delete"))] | length' plan.json)
+          if [ "$deletes" -gt 0 ] && [ "$ALLOW_DESTROY" != "true" ]; then
+            jq -r '.resource_changes[] | select(.change.actions | index("delete")) | "  \(.change.actions | join("+"))  \(.address)"' plan.json
+            echo "::error::The plan deletes or replaces $deletes resource(s). Run the workflow by hand with allow_destroy if this is intended."
+            exit 1
+          fi
+
+      - name: Apply
+        if: steps.plan.outputs.changes == 'true'
+        run: terraform apply -no-color tfplan
+
+      - name: Landing zone details
+        run: |
+          {
+            echo '```json'
+            terraform output -json landing_zone
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

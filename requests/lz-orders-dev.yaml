@@ -1,0 +1,24 @@
+# First landing zone: an internal (corp) application for the orders team.
+apiVersion: lzvending/v1
+kind: LandingZoneRequest
+metadata:
+  name: lz-orders-dev
+spec:
+  type: corp                     # corp | online | aks-migration | sandbox
+  environment: dev               # dev | test | prod
+  workload: orders-api
+  owner:
+    team: orders-team
+    email: sashi.kumar@student.tuke.sk
+    entraGroupObjectId: 9e957088-5b60-46aa-ba3d-c8feab04ee69   # sg-lzv-orders-dev-owners
+  costCenter: CC-1001
+  dataClassification: internal   # public | internal | confidential
+  region: polandcentral
+  network:
+    size: 24                     # the range itself is allocated by tools/ipam.py
+  budget:
+    monthlyEur: 20
+  expiry: null                   # only for sandbox
+  deployment:
+    # The team's own pipeline signs in with this GitHub OIDC subject.
+    githubSubject: repo:sk-haaga@342640046/azure-lz-vending@1489203697:environment:lz-orders-dev

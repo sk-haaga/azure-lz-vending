@@ -1,0 +1,83 @@
+# ---------------------------------------------------------------------------
+# One root module for every landing zone. The pipeline runs it once per
+# request file, each time with its own state key (ADR-0004).
+# ---------------------------------------------------------------------------
+
+locals {
+  request = yamldecode(file(var.request_file))
+  name    = local.request.metadata.name
+  spec    = local.request.spec
+
+  # The range allocated by tools/ipam.py (null if none: the module then fails
+  # with a clear message).
+  ipam       = yamldecode(file("${path.module}/../ipam/allocations.yaml"))
+  allocation = one([for entry in local.ipam.allocations : entry if entry.name == local.name])
+
+  region_short = {
+    polandcentral    = "plc"
+    francecentral    = "frc"
+    italynorth       = "itn"
+    spaincentral     = "spc"
+    switzerlandnorth = "chn"
+    swedencentral    = "sdc"
+  }
+
+  tags = {
+    landingZone        = local.name
+    type               = local.spec.type
+    workload           = local.spec.workload
+    environment        = local.spec.environment
+    owner              = local.spec.owner.team
+    costCenter         = local.spec.costCenter
+    dataClassification = local.spec.dataClassification
+    managedBy          = "lz-vending"
+  }
+}
+
+# Hub network and central DNS zones, read from the connectivity state.
+data "terraform_remote_state" "connectivity" {
+  backend = "azurerm"
+  config = {
+    subscription_id      = var.state.subscription_id
+    resource_group_name  = var.state.resource_group_name
+    storage_account_name = var.state.storage_account_name
+    container_name       = var.state.container_name
+    key                  = "platform/connectivity.tfstate"
+    use_azuread_auth     = true
+  }
+}
+
+module "landing_zone" {
+  source = "../modules/landing-zone"
+
+  name            = local.name
+  type            = local.spec.type
+  location        = local.spec.region
+  location_short  = lookup(local.region_short, local.spec.region, local.spec.region)
+  prefix          = var.prefix
+  subscription_id = var.subscription_id
+  cidr            = try(local.allocation.cidr, "")
+  tags            = local.tags
+
+  owner_group_object_id = local.spec.owner.entraGroupObjectId
+  owner_email           = local.spec.owner.email
+  github_subject        = try(local.spec.deployment.githubSubject, null)
+
+  budget = {
+    enabled = var.budgets_enabled
+    amount  = local.spec.budget.monthlyEur
+    start   = try(local.allocation.allocatedOn, "2026-12-01")
+  }
+
+  # Terraform does not store null outputs in state, so the firewall IP is
+  # missing there while the firewall is off.
+  hub = {
+    resource_group_name  = data.terraform_remote_state.connectivity.outputs.hub_resource_group_name
+    virtual_network_id   = data.terraform_remote_state.connectivity.outputs.hub_virtual_network_id
+    private_dns_zone_ids = data.terraform_remote_state.connectivity.outputs.private_dns_zone_ids
+    dns_servers          = data.terraform_remote_state.connectivity.outputs.dns_servers
+    firewall_private_ip  = try(data.terraform_remote_state.connectivity.outputs.firewall_private_ip, null)
+  }
+
+  type_policies_enforced = var.type_policies_enforced
+}

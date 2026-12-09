@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/sk-haaga/azure-lz-vending/tools/schema/request.schema.json",
+  "title": "Landing zone request",
+  "description": "One landing zone. Every field is a decision agreed in advance by the platform, security and finance teams. The platform fills in the IP range.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "metadata", "spec"],
+  "properties": {
+    "apiVersion": { "const": "lzvending/v1" },
+    "kind": { "const": "LandingZoneRequest" },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "lz-<workload>-<environment>, lowercase, 6-30 characters; must match the file name.",
+          "pattern": "^lz-[a-z0-9]+(-[a-z0-9]+)*-(dev|test|prod)$",
+          "minLength": 6,
+          "maxLength": 30
+        }
+      }
+    },
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "environment", "workload", "owner", "costCenter", "dataClassification", "region", "network", "budget"],
+      "properties": {
+        "status": {
+          "enum": ["active", "decommission"],
+          "default": "active",
+          "description": "Set to decommission to retire the landing zone."
+        },
+        "type": { "enum": ["corp", "online", "aks-migration", "sandbox"] },
+        "environment": { "enum": ["dev", "test", "prod"] },
+        "workload": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "maxLength": 40
+        },
+        "owner": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["team", "email", "entraGroupObjectId"],
+          "properties": {
+            "team": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+            "email": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$" },
+            "entraGroupObjectId": {
+              "type": "string",
+              "description": "Object ID of an existing Entra group. Individual users are not accepted.",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        },
+        "costCenter": { "type": "string", "pattern": "^CC-[0-9]{4}$" },
+        "dataClassification": { "enum": ["public", "internal", "confidential"] },
+        "region": { "type": "string" },
+        "network": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["size"],
+          "properties": {
+            "size": {
+              "type": "integer",
+              "description": "Prefix length of the spoke. The range itself is allocated by tools/ipam.py.",
+              "minimum": 22,
+              "maximum": 26
+            }
+          }
+        },
+        "budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["monthlyEur"],
+          "properties": {
+            "monthlyEur": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "expiry": {
+          "type": ["string", "null"],
+          "format": "date",
+          "description": "Required for sandbox (at most 30 days ahead); must be empty for other types."
+        },
+        "deployment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["githubSubject"],
+          "properties": {
+            "githubSubject": {
+              "type": "string",
+              "description": "Exact OIDC subject of the team's GitHub workflow, for example repo:org@123/app@456:environment:prod.",
+              "pattern": "^repo:[^\\s]+$"
+            }
+          }
+        },
+        "aks": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["nodeCount", "nodeSize", "installations"],
+          "properties": {
+            "nodeCount": { "type": "integer", "minimum": 1, "maximum": 3 },
+            "nodeSize": { "enum": ["Standard_B2s_v2", "Standard_D2s_v5"] },
+            "installations": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
