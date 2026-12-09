@@ -72,6 +72,11 @@ locals {
     plan-reader = { identity = "plan", role = "Reader", scope = local.subscription_scope }
     plan-state  = { identity = "plan", role = "Storage Blob Data Reader", scope = local.state_scope }
 
+    # Terraform reads every AKS cluster's user kubeconfig when it refreshes the
+    # cluster. Vended clusters use Entra ID sign-in with local accounts off, so
+    # that file holds no credential: inside the cluster, AKS RBAC still decides.
+    plan-aks-kubeconfig = { identity = "plan", role = "Azure Kubernetes Service Cluster User Role", scope = local.subscription_scope }
+
     # apply: build landing zones, assign policies to them, write state
     apply-contributor = { identity = "apply", role = "Contributor", scope = local.subscription_scope }
     apply-policy      = { identity = "apply", role = "Resource Policy Contributor", scope = local.subscription_scope }

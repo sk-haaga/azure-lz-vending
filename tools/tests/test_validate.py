@@ -95,9 +95,16 @@ def test_aks_request_within_quota_passes(tmp_path):
 
 def test_aks_node_count_must_leave_room_for_the_upgrade_node(tmp_path):
     problems, _ = run(
+        tmp_path, {"lz-legacy-dev.yaml": request_yaml("lz-legacy-dev", "aks-migration", node_count=3)}
+    )
+    assert any("needs 8 vCPUs including the upgrade node; the quota is 6" in e for e in only(problems))
+
+
+def test_aks_two_nodes_fit_the_regional_quota(tmp_path):
+    problems, _ = run(
         tmp_path, {"lz-legacy-dev.yaml": request_yaml("lz-legacy-dev", "aks-migration", node_count=2)}
     )
-    assert any("needs 6 vCPUs including the upgrade node; the quota is 4" in e for e in only(problems))
+    assert only(problems) == []
 
 
 def test_aks_installation_cannot_be_a_system_namespace(tmp_path):

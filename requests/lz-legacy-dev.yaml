@@ -24,7 +24,7 @@ spec:
     # The team's image pipeline signs in with this GitHub OIDC subject.
     githubSubject: repo:sk-haaga@342640046/azure-lz-vending@1489203697:environment:lz-legacy-dev
   aks:
-    nodeCount: 1                 # plus one extra node during upgrades: 4 vCPUs in total
+    nodeCount: 2                 # plus one extra node during upgrades: 6 vCPUs, the regional limit
     nodeSize: Standard_B2s_v2
     installations:               # one namespace, identity and Key Vault each
       - customer-a

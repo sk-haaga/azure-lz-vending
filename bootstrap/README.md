@@ -7,7 +7,7 @@ One-time setup, run locally with your own Azure CLI sign-in. It creates:
 | Resource group | `rg-<prefix>-tfstate-<region>` | Terraform state |
 | Storage account | `st<prefix>tfstate<random>` | State files; shared keys disabled, versioning and soft delete on |
 | Resource group | `rg-<prefix>-identities-<region>` | Pipeline identities |
-| Managed identity | `id-<prefix>-gh-plan` | Read-only: validation, plan, drift |
+| Managed identity | `id-<prefix>-gh-plan` | Read-only: validation, plan, drift. Also AKS Cluster User, because Terraform reads each cluster's kubeconfig; with local accounts off it holds no credential |
 | Managed identity | `id-<prefix>-gh-apply` | Writes landing zones (production environment only) |
 | Managed identity | `id-<prefix>-gh-platform` | Writes the platform (platform environment only) |
 | Management group | `<prefix>` | Intermediate root; `platform/` builds the hierarchy below it |
