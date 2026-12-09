@@ -1,0 +1,25 @@
+{
+  "type": "Microsoft.Authorization/policyAssignments",
+  "apiVersion": "2024-04-01",
+  "name": "Audit-AKS-PodBaseline",
+  "location": "${default_location}",
+  "dependsOn": [],
+  "properties": {
+    "displayName": "Kubernetes pod security baseline (audit)",
+    "description": "Reports pods that break the Kubernetes pod security baseline: privileged containers, host namespaces, host paths and similar. Needs the Azure Policy add-on on the cluster.",
+    "policyDefinitionId": "/providers/Microsoft.Authorization/policySetDefinitions/a8640138-9b0a-4a28-b8cb-1666c838647d",
+    "enforcementMode": "Default",
+    "nonComplianceMessages": [
+      {
+        "message": "Pods {enforcementMode} meet the Kubernetes pod security baseline."
+      }
+    ],
+    "parameters": {
+      "effect": {
+        "value": "Audit"
+      }
+    },
+    "scope": "/providers/Microsoft.Management/managementGroups/placeholder",
+    "notScopes": []
+  }
+}

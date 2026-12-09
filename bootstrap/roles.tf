@@ -1,8 +1,8 @@
 # ---------------------------------------------------------------------------
 # Role assignments for the pipeline identities.
 #
-# Phase 0 grants subscription and state-storage scopes. Management group
-# scopes are added in Phase 1, after the hierarchy exists.
+# Subscription and state-storage scopes. Management group scopes are in
+# management-group.tf.
 # ---------------------------------------------------------------------------
 
 locals {

@@ -42,3 +42,8 @@ output "principal_ids" {
   description = "Object IDs, used in Phase 1 for management group role assignments."
   value       = { for k, v in azurerm_user_assigned_identity.github : k => v.principal_id }
 }
+
+output "management_group_id" {
+  description = "Intermediate root management group; platform/ builds the hierarchy below it."
+  value       = azurerm_management_group.root.id
+}

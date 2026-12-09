@@ -1,0 +1,16 @@
+# Intermediate root: the custom definitions every child may use, the two
+# enforced guardrails (regions, tags), and tenant-wide audit and logging.
+name: lzv_root
+policy_definitions:
+  - Deny-MgmtPorts-From-Internet # from the ALZ library
+  - Deny-Subnet-Without-Nsg      # from the ALZ library
+  - Require-RG-Tags-Prefixed     # this project
+policy_set_definitions: []
+policy_assignments:
+  - Deny-Locations
+  - Deny-RG-Locations
+  - Require-RG-Tags
+  - Audit-ResourceRGLocation
+  - Deploy-MCSB2-Monitoring
+  - Deploy-Diag-LogsCat
+role_definitions: []

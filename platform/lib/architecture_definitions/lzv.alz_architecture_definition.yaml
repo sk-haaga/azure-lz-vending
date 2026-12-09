@@ -1,0 +1,68 @@
+# Management group hierarchy for this project, modelled on the ALZ
+# architecture. "lzv" already exists (created by the bootstrap), so the module
+# only attaches policy to it and builds the groups below.
+name: lzv
+management_groups:
+  - id: lzv
+    display_name: LZ Vending (lzv)
+    parent_id: null
+    exists: true
+    archetypes: [lzv_root]
+
+  - id: lzv-platform
+    display_name: Platform
+    parent_id: lzv
+    exists: false
+    archetypes: [lzv_empty]
+  - id: lzv-management
+    display_name: Management
+    parent_id: lzv-platform
+    exists: false
+    archetypes: [lzv_empty]
+  - id: lzv-connectivity
+    display_name: Connectivity
+    parent_id: lzv-platform
+    exists: false
+    archetypes: [lzv_empty]
+  - id: lzv-identity
+    display_name: Identity
+    parent_id: lzv-platform
+    exists: false
+    archetypes: [lzv_empty]
+  - id: lzv-security
+    display_name: Security
+    parent_id: lzv-platform
+    exists: false
+    archetypes: [lzv_empty]
+
+  - id: lzv-landingzones
+    display_name: Landing zones
+    parent_id: lzv
+    exists: false
+    archetypes: [lzv_landing_zones]
+  - id: lzv-corp
+    display_name: Corp
+    parent_id: lzv-landingzones
+    exists: false
+    archetypes: [lzv_corp]
+  - id: lzv-online
+    display_name: Online
+    parent_id: lzv-landingzones
+    exists: false
+    archetypes: [lzv_empty]
+  - id: lzv-aks-migration
+    display_name: AKS migration
+    parent_id: lzv-corp
+    exists: false
+    archetypes: [lzv_aks_migration]
+
+  - id: lzv-sandbox
+    display_name: Sandbox
+    parent_id: lzv
+    exists: false
+    archetypes: [lzv_empty]
+  - id: lzv-decommissioned
+    display_name: Decommissioned
+    parent_id: lzv
+    exists: false
+    archetypes: [lzv_empty]

@@ -1,0 +1,137 @@
+name: platform
+
+# Platform governance (platform/): management groups, policy, logging.
+#   pull request -> plan with the read-only identity, posted on the PR
+#   push to main -> plan, then apply after approval in the "platform" environment
+on:
+  pull_request:
+    paths:
+      - "platform/**"
+      - ".github/workflows/platform.yml"
+  push:
+    branches: [main]
+    paths:
+      - "platform/**"
+      - ".github/workflows/platform.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+# One platform run at a time; never cancel an apply halfway.
+concurrency:
+  group: platform
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.17.3"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  ARM_USE_OIDC: "true"
+  ARM_USE_AZUREAD: "true"
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_location: ${{ vars.AZURE_LOCATION }}
+
+defaults:
+  run:
+    working-directory: platform
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_PLAN }}
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Format
+        run: terraform fmt -check -recursive
+
+      - name: Init
+        run: terraform init -backend-config=backend.hcl
+
+      - name: Validate
+        run: terraform validate -no-color
+
+      # The plan identity can read state but not take the lock, so plans run
+      # without it. The apply job uses the lock.
+      - name: Plan
+        id: plan
+        run: |
+          set +e
+          terraform plan -lock=false -no-color -detailed-exitcode -out=tfplan > plan.log 2>&1
+          code=$?
+          set -e
+          cat plan.log
+          if [ "$code" -eq 1 ]; then exit 1; fi
+          if [ "$code" -eq 2 ]; then echo "changes=true" >> "$GITHUB_OUTPUT"; else echo "changes=false" >> "$GITHUB_OUTPUT"; fi
+          terraform show -no-color tfplan > plan.txt
+          summary=$(grep -E '^(Plan:|No changes\.)' plan.txt | head -1)
+          {
+            echo "### Platform plan"
+            echo
+            echo "**${summary:-No summary line found}**"
+            echo
+            echo "<details><summary>Full plan</summary>"
+            echo
+            echo '```'
+            head -c 60000 plan.txt
+            echo '```'
+            echo "</details>"
+          } > plan.md
+          cat plan.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment on the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file plan.md --edit-last --create-if-none \
+            || gh pr comment "${{ github.event.pull_request.number }}" --body-file plan.md
+
+      - name: Keep the plan for the apply job
+        if: github.event_name != 'pull_request' && steps.plan.outputs.changes == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: platform-tfplan
+          path: platform/tfplan
+          retention-days: 1
+
+  apply:
+    needs: plan
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan.outputs.changes == 'true'
+    runs-on: ubuntu-latest
+    environment: platform
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_PLATFORM }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Init
+        run: terraform init -backend-config=backend.hcl
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: platform-tfplan
+          path: platform
+
+      # Applies exactly the plan that was reviewed. If anything changed the
+      # state since then, Terraform refuses the stale plan.
+      - name: Apply
+        run: terraform apply -no-color tfplan
