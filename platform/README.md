@@ -64,6 +64,9 @@ cap and 30 days of retention. The subscription activity log is sent to it.
 | Pull request touching `platform/` | plan (read-only) | fmt, validate, plan; the plan is posted on the pull request |
 | Merge to `main` | plan, then platform | plan, then apply of exactly that plan after approval in the `platform` environment |
 
+The steps live in the reusable workflow `.github/workflows/terraform-stack.yml`,
+which `connectivity` uses as well.
+
 ## Run locally (optional)
 
 ```bash
