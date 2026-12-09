@@ -1,0 +1,6 @@
+# Trivy settings for the configuration scan of the Helm chart: render it with
+# the CI values, as Flux would with an installation's values.
+misconfiguration:
+  helm:
+    values:
+      - apps/legacy-app/chart/ci/test-values.yaml

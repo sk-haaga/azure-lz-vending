@@ -1,0 +1,17 @@
+# Values for linting and the configuration scan in the pipeline.
+installation: customer-test
+image:
+  repository: acrlzvexample.azurecr.io/legacy-app
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+serviceAccount:
+  workloadIdentityClientId: 00000000-0000-0000-0000-000000000000
+keyVault:
+  name: kv-customer-test-00000
+  tenantId: 00000000-0000-0000-0000-000000000000
+  secrets: [db-password]
+  required: [db-password]
+service:
+  internalLoadBalancer:
+    enabled: true
+networkPolicy:
+  allowedCidrs: [10.100.0.0/16]

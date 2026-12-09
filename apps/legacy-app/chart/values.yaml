@@ -1,0 +1,57 @@
+# Name of the customer installation; the app shows it and the namespace is
+# usually the same.
+installation: ""
+
+replicaCount: 2
+
+image:
+  # For example acrlzv7a8fc002.azurecr.io/legacy-app. Required.
+  repository: ""
+  # Deploy by digest (sha256:...) so what runs is exactly what was scanned.
+  digest: ""
+  # Used only when no digest is given; defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  name: legacy-app
+  # Client ID of the installation's managed identity (Workload ID). The
+  # platform provides it; in GitOps it is ${<installation>_client_id}.
+  workloadIdentityClientId: ""
+
+# Secrets mounted as files from the installation's Key Vault by the Secrets
+# Store CSI driver. Leave name empty to mount nothing.
+keyVault:
+  name: ""
+  tenantId: ""
+  # Key Vault secret names; each becomes a file in /mnt/secrets-store.
+  secrets: []
+  # The app reports not ready until these files exist and are not empty.
+  required: []
+
+service:
+  port: 80
+  # Internal load balancer in the landing zone's ingress subnet, reachable
+  # from the hub and peered networks only. Off: ClusterIP.
+  internalLoadBalancer:
+    enabled: false
+    subnet: snet-ingress
+
+# Requests and limits stay inside the platform's policy (1 vCPU, 1 GiB).
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 128Mi
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+networkPolicy:
+  enabled: true
+  # Address ranges allowed to reach the app besides pods in its namespace,
+  # for example the hub and spoke ranges when the internal load balancer is on.
+  allowedCidrs: []

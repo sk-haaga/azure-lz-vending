@@ -11,6 +11,7 @@ on:
       - "requests/**"
       - "ipam/**"
       - "modules/**"
+      - "!modules/**/*.md"
       - "landing-zones/**"
       - ".github/workflows/lz-apply.yml"
   workflow_dispatch:
@@ -71,7 +72,7 @@ jobs:
           active() { grep -L -E '^\s*status:\s*decommission' requests/*.y*ml 2>/dev/null | sed -E 's#^requests/##; s#\.ya?ml$##'; }
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             if [ -n "$INPUT" ]; then list="$INPUT"; else list=$(active); fi
-          elif git diff --name-only "$BEFORE" HEAD -- modules landing-zones | grep -q .; then
+          elif git diff --name-only "$BEFORE" HEAD -- modules landing-zones ':(exclude)*.md' | grep -q .; then
             list=$(active)   # shared code changed: every landing zone
           else
             list=$(git diff --name-only --diff-filter=AMR "$BEFORE" HEAD -- 'requests/*.yaml' 'requests/*.yml' \
