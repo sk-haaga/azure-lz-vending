@@ -1,7 +1,0 @@
-# Inherits from its parents only. Platform groups receive their own policies
-# when their resources arrive (connectivity in Phase 2).
-name: lzv_empty
-policy_definitions: []
-policy_set_definitions: []
-policy_assignments: []
-role_definitions: []

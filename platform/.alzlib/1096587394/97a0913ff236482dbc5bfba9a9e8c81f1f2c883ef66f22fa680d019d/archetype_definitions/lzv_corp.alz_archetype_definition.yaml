@@ -1,9 +1,0 @@
-# Corp: private, hub-connected workloads. No public IPs on NICs, and no
-# networking that bypasses the hub. From the ALZ corp archetype.
-name: lzv_corp
-policy_definitions: []
-policy_set_definitions: []
-policy_assignments:
-  - Deny-Public-IP-On-NIC
-  - Deny-HybridNetworking
-role_definitions: []

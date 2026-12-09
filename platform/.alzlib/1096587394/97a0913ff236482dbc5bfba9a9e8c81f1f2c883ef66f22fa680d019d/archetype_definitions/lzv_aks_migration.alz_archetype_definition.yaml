@@ -1,7 +1,0 @@
-# AKS migration: corp rules (inherited) plus the pod security baseline.
-name: lzv_aks_migration
-policy_definitions: []
-policy_set_definitions: []
-policy_assignments:
-  - Audit-AKS-PodBaseline
-role_definitions: []
