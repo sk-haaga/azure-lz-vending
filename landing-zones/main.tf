@@ -69,12 +69,14 @@ module "landing_zone" {
     start   = try(local.allocation.allocatedOn, "2026-12-01")
   }
 
+  # Terraform does not store null outputs in state, so the firewall IP is
+  # missing there while the firewall is off.
   hub = {
     resource_group_name  = data.terraform_remote_state.connectivity.outputs.hub_resource_group_name
     virtual_network_id   = data.terraform_remote_state.connectivity.outputs.hub_virtual_network_id
     private_dns_zone_ids = data.terraform_remote_state.connectivity.outputs.private_dns_zone_ids
     dns_servers          = data.terraform_remote_state.connectivity.outputs.dns_servers
-    firewall_private_ip  = data.terraform_remote_state.connectivity.outputs.firewall_private_ip
+    firewall_private_ip  = try(data.terraform_remote_state.connectivity.outputs.firewall_private_ip, null)
   }
 
   type_policies_enforced = var.type_policies_enforced
