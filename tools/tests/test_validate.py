@@ -78,3 +78,39 @@ def test_duplicate_names_are_rejected(tmp_path):
         {"lz-orders-dev.yaml": request_yaml(), "lz-orders-dev.yml": request_yaml()},
     )
     assert any("already used by" in e for e in only(problems))
+
+
+def test_placeholder_owner_group_is_rejected(tmp_path):
+    problems, _ = run(
+        tmp_path, {"lz-orders-dev.yaml": request_yaml(group="00000000-0000-0000-0000-000000000000")}
+    )
+    assert any("still the placeholder" in e for e in only(problems))
+
+
+def test_aks_request_within_quota_passes(tmp_path):
+    problems, labels = run(tmp_path, {"lz-legacy-dev.yaml": request_yaml("lz-legacy-dev", "aks-migration")})
+    assert only(problems) == []
+    assert labels == {"needs-security"}
+
+
+def test_aks_node_count_must_leave_room_for_the_upgrade_node(tmp_path):
+    problems, _ = run(
+        tmp_path, {"lz-legacy-dev.yaml": request_yaml("lz-legacy-dev", "aks-migration", node_count=2)}
+    )
+    assert any("needs 6 vCPUs including the upgrade node; the quota is 4" in e for e in only(problems))
+
+
+def test_aks_installation_cannot_be_a_system_namespace(tmp_path):
+    problems, _ = run(
+        tmp_path, {"lz-legacy-dev.yaml": request_yaml("lz-legacy-dev", "aks-migration", installation="kube-public")}
+    )
+    assert any("'kube-public' is a system namespace" in e for e in only(problems))
+
+
+def test_aks_installation_name_length_is_limited(tmp_path):
+    problems, _ = run(
+        tmp_path,
+        {"lz-legacy-dev.yaml": request_yaml("lz-legacy-dev", "aks-migration", installation="customer-with-long-name")},
+        allocate=False,
+    )
+    assert any(e.startswith("spec.aks.installations.0:") for e in only(problems))

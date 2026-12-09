@@ -9,11 +9,15 @@ locals {
   # Roles the apply identity may hand out when it builds a landing zone.
   # Anything else (Owner, User Access Administrator, ...) is refused by the
   # condition on its Role Based Access Control Administrator assignment.
+  # AcrPush and Key Vault Secrets Officer (Phase 4): an AKS migration team
+  # pushes its own images and manages its own secrets.
   apply_assignable_roles = [
     "Reader",
     "Contributor",
     "AcrPull",
+    "AcrPush",
     "Key Vault Secrets User",
+    "Key Vault Secrets Officer",
     "Network Contributor",
     "Private DNS Zone Contributor",
     "Log Analytics Contributor",

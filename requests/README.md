@@ -22,6 +22,13 @@
 | `spec.budget.monthlyEur` | Above 500 needs finance review; sandbox at most 100 |
 | `spec.dataClassification` | `confidential` needs security review (online and aks-migration always do) |
 | `spec.expiry` | Required for sandbox, at most 30 days ahead; empty otherwise |
-| `spec.deployment.githubSubject` | Optional: OIDC subject of your pipeline, which gets Contributor on your resource group |
+| `spec.deployment.githubSubject` | Optional: OIDC subject of your pipeline, which gets Contributor on your resource group (and AcrPush on the shared registry for aks-migration) |
+| `spec.aks.nodeCount` | aks-migration only: 1–3, but (nodes + 1 upgrade node) × vCPUs must fit the 4-vCPU quota, so 1 in the demo |
+| `spec.aks.nodeSize` | `Standard_B2s_v2` or `Standard_D2s_v5` |
+| `spec.aks.installations` | One entry per customer installation: lowercase, at most 15 characters, not a system namespace |
+
+For an AKS migration landing zone, see [`lz-legacy-dev.yaml`](lz-legacy-dev.yaml). Besides the
+spoke, it gets a cluster with Flux, and per installation a namespace, a workload identity and a
+Key Vault (see [`modules/aks-workload`](../modules/aks-workload/README.md)).
 
 The full schema is [`tools/schema/request.schema.json`](../tools/schema/request.schema.json).
