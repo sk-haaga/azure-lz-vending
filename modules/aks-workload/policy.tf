@@ -3,6 +3,9 @@
 # assigned on the cluster itself. The pod security baseline is assigned on
 # the resource group by the landing-zone module. The Azure Policy add-on
 # evaluates them inside the cluster; report-only until enforced (ADR-0012).
+#
+# No non-compliance messages: Azure refuses them for definitions in the
+# Microsoft.Kubernetes.Data mode. The display names say what is expected.
 # ---------------------------------------------------------------------------
 
 locals {
@@ -25,7 +28,6 @@ locals {
           value = "^(${replace(var.container_registry.login_server, ".", "\\.")}|mcr\\.microsoft\\.com)/.+$"
         }
       }
-      message = "Images come from the platform registry, where they were scanned, or from mcr.microsoft.com."
     }
     aks-resource-limits = {
       display_name = "Containers set CPU and memory limits within 1 vCPU and 1 GiB"
@@ -34,7 +36,6 @@ locals {
         cpuLimit    = { value = "1000m" }
         memoryLimit = { value = "1Gi" }
       }
-      message = "Containers set CPU and memory limits, so one installation can't starve another."
     }
   }
 }
@@ -52,8 +53,4 @@ resource "azurerm_resource_policy_assignment" "kubernetes" {
     effect             = { value = "Audit" }
     excludedNamespaces = { value = local.policy_excluded_namespaces }
   }))
-
-  non_compliance_message {
-    content = each.value.message
-  }
 }
