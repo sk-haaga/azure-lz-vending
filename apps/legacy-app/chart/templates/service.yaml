@@ -12,6 +12,12 @@ metadata:
   {{- end }}
 spec:
   type: {{ ternary "LoadBalancer" "ClusterIP" .Values.service.internalLoadBalancer.enabled }}
+  {{- if .Values.service.internalLoadBalancer.enabled }}
+  # Keep the client's address (no SNAT through another node), so the
+  # NetworkPolicy's address ranges match real callers. The load balancer's
+  # health probe then checks the node, not the pod.
+  externalTrafficPolicy: Local
+  {{- end }}
   selector:
     {{- include "legacy-app.selectorLabels" . | nindent 4 }}
   ports:

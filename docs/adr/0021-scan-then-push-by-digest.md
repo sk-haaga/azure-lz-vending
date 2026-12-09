@@ -33,5 +33,9 @@ zone's deployment identity. Installations reference the image by digest.
   registry token and never reads the registry's Azure resource.
 - The pipeline signs in through the GitHub environment `lz-legacy-dev`, which
   the identity's federated credential trusts; deployments from `main` only.
+- Promotion is a pull request: after the push, the pipeline proposes the new
+  digest for an installation in `gitops/`, and merging it is the deployment.
+  Pull requests opened with the pipeline's token don't start other workflows,
+  so these carry no checks of their own; the image was checked before push.
 - Unsigned images: production adds signing (Notation or cosign) and an
   admission check, so the cluster can verify provenance, not only the registry.

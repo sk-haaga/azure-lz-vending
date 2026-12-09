@@ -12,8 +12,13 @@ spec:
       {{- include "legacy-app.selectorLabels" . | nindent 6 }}
   template:
     metadata:
+      # Only stable labels here: a label that changes with the chart version
+      # would restart every pod on each chart release.
       labels:
-        {{- include "legacy-app.labels" . | nindent 8 }}
+        {{- include "legacy-app.selectorLabels" . | nindent 8 }}
+        {{- with .Values.installation }}
+        installation: {{ . }}
+        {{- end }}
         {{- if .Values.serviceAccount.workloadIdentityClientId }}
         azure.workload.identity/use: "true"
         {{- end }}

@@ -1,5 +1,5 @@
 # Values the vending pipeline created for this installation. They are not
-# written here: Flux substitutes the ${...} variables when it applies the
+# written here: Flux fills in the dollar-brace variables when it applies the
 # manifest (ADR-0020). Read it with:
 #   kubectl get configmap platform-values -n customer-a -o yaml
 apiVersion: v1

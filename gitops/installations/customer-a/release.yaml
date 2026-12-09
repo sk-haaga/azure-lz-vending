@@ -1,0 +1,57 @@
+# Customer A's installation of legacy-app. Flux installs the chart from this
+# repository into the namespace customer-a. Dollar-brace variables are filled
+# in by Flux from the platform's values (ADR-0020). The image digest changes
+# only through pull requests, which the image pipeline opens (ADR-0021).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  # Flux objects live in the Flux configuration's namespace: the AKS extension
+  # doesn't let them reference sources in other namespaces.
+  name: customer-a
+  namespace: cluster-config
+spec:
+  interval: 5m
+  targetNamespace: customer-a
+  storageNamespace: customer-a
+  releaseName: legacy-app
+  chart:
+    spec:
+      chart: ./apps/legacy-app/chart
+      reconcileStrategy: ChartVersion
+      sourceRef:
+        kind: GitRepository
+        name: gitops
+        namespace: cluster-config
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+      strategy: rollback
+  # Changes made by hand inside the cluster are reverted to what Git says.
+  driftDetection:
+    mode: enabled
+  values:
+    installation: customer-a
+    replicaCount: 2
+    image:
+      repository: ${registry}/legacy-app
+      digest: sha256:c4ec2aa31e3b2e79205df4f62fe4ca3fb10d758240e83b1b7cd9aff28417d4a2
+    serviceAccount:
+      workloadIdentityClientId: ${customer_a_client_id}
+    keyVault:
+      name: ${customer_a_key_vault_name}
+      tenantId: ${tenant_id}
+      secrets:
+        - db-password
+      required:
+        - db-password
+    service:
+      internalLoadBalancer:
+        enabled: true
+        subnet: snet-ingress
+    networkPolicy:
+      allowedCidrs:
+        - 10.100.0.0/16    # hub and spokes
