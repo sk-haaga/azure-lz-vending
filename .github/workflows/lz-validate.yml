@@ -98,7 +98,7 @@ jobs:
       - name: Changed landing zones
         id: changed
         run: |
-          names=$(git diff --name-only --diff-filter=AMR "origin/${{ github.base_ref }}...HEAD" -- requests/ \
+          names=$(git diff --name-only --diff-filter=AMR "origin/${{ github.base_ref }}...HEAD" -- 'requests/*.yaml' 'requests/*.yml' \
             | sed -E 's#^requests/##; s#\.ya?ml$##' | jq -R -s -c 'split("\n") | map(select(length > 0))')
           echo "names=$names" >> "$GITHUB_OUTPUT"
           echo "Landing zones to plan: $names"
@@ -130,8 +130,27 @@ jobs:
         working-directory: .
         run: terraform fmt -check -recursive landing-zones modules
 
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID_PLAN }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # The plan identity can only read state, but Terraform's azurerm backend
+      # writes an empty state the first time a key is used. A new landing zone
+      # has nothing to read anyway, so it is planned against an empty local state.
       - name: Init
-        run: terraform init -backend-config=backend.hcl -backend-config="key=landing-zones/${{ matrix.lz }}.tfstate"
+        run: |
+          exists=$(az storage blob exists --auth-mode login \
+            --account-name "${{ vars.TF_STATE_STORAGE_ACCOUNT }}" --container-name "${{ vars.TF_STATE_CONTAINER }}" \
+            --name "landing-zones/${{ matrix.lz }}.tfstate" --query exists -o tsv)
+          if [ "$exists" = "true" ]; then
+            terraform init -backend-config=backend.hcl -backend-config="key=landing-zones/${{ matrix.lz }}.tfstate"
+          else
+            echo "New landing zone: planning against an empty local state."
+            printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
+            terraform init
+          fi
 
       - name: Validate
         run: terraform validate -no-color
