@@ -121,3 +121,17 @@ def test_aks_installation_name_length_is_limited(tmp_path):
         allocate=False,
     )
     assert any(e.startswith("spec.aks.installations.0:") for e in only(problems))
+
+
+def test_aks_database_option(tmp_path):
+    good = request_yaml("lz-legacy-dev", "aks-migration").replace(
+        "    installations:\n", "    database: postgresql\n    installations:\n"
+    )
+    (tmp_path / "good").mkdir()
+    problems, _ = run(tmp_path / "good", {"lz-legacy-dev.yaml": good})
+    assert only(problems) == []
+
+    bad = good.replace("database: postgresql", "database: mysql")
+    (tmp_path / "bad").mkdir()
+    problems, _ = run(tmp_path / "bad", {"lz-legacy-dev.yaml": bad}, allocate=False)
+    assert any(e.startswith("spec.aks.database:") for e in only(problems))

@@ -18,7 +18,7 @@ existing (VM-based) installation onto AKS with Helm and GitOps.
 | 1 | Platform governance: management groups, policies, logging | Done |
 | 2 | Connectivity: hub network, private DNS | Done |
 | 3 | Vending engine: request schema, validation, IPAM, plan and apply pipelines | Done |
-| 4 | AKS migration landing zone type and sample installation | In progress (4a cluster and 4b image pipeline done; 4c customer A through GitOps) |
+| 4 | AKS migration landing zone type and sample installation | In progress (4a–4c done: cluster, image pipeline, customer A through GitOps; 4d database and migration rehearsal) |
 | 5 | Lifecycle: drift detection, decommission, inventory | Planned |
 | 6 | Documentation and demo | Planned |
 
@@ -52,8 +52,9 @@ modules/          landing-zone: wraps avm-ptn-alz-sub-vending; aks-workload: the
 landing-zones/    Root module, run once per request with its own state
 gitops/           What Flux runs inside AKS migration clusters: one folder per cluster and per installation
 apps/             Sample application moved by the AKS migration type (legacy-app)
-scripts/          Helper scripts: GitHub configuration, a landing zone team's GitHub environment
+scripts/          Helper scripts: GitHub configuration, a team's GitHub environment, migration rehearsal
 docs/adr/         Architecture decision records
+docs/runbooks/    Operating procedures, such as a customer cutover
 .github/workflows Pipelines
 ```
 

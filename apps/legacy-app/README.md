@@ -11,6 +11,7 @@ The migration keeps the application's contract with its surroundings:
 | Secrets as files written by the installer | Files mounted from the installation's Key Vault by the Secrets Store CSI driver, signed in with Workload ID |
 | One VM per customer | One namespace per customer installation, two replicas spread over the nodes |
 | Patching the VM | Rebuilding the image; the scan blocks known fixable vulnerabilities |
+| A local database with a password | The installation's own PostgreSQL server, signed in to with its managed identity; no password exists |
 
 ## Endpoints
 
@@ -20,15 +21,36 @@ The migration keeps the application's contract with its surroundings:
 | `/healthz` | Liveness: always `ok` while the process runs |
 | `/readyz` | Readiness: `503` until every required secret file exists and isn't empty |
 | `/version` | The Git commit the image was built from |
+| `/orders` | Order count, total and count per status, from the installation's database |
 
 Settings: `PORT` (8080), `INSTALLATION`, `SECRETS_DIR` (`/mnt/secrets-store`),
-`REQUIRED_SECRETS` (comma-separated).
+`REQUIRED_SECRETS` (comma-separated), and for the database `DATABASE_HOST`,
+`DATABASE_NAME` (`legacyapp`) and `DATABASE_USER`. With a database, readiness
+also waits for it, and the app creates its table on first use.
+
+## Database access without a password
+
+`token.go` exchanges the service account token that the Workload ID webhook
+mounts (`AZURE_FEDERATED_TOKEN_FILE`) for an Entra ID token of the
+installation's managed identity, and `db.go` uses it as the PostgreSQL
+password on every new connection. The connection checks the server's
+certificate and host name. The PostgreSQL driver (`lib/pq`) is vendored, so
+builds need no network.
+
+## Moving data
+
+`legacy-app import <export.csv>` loads the old VM's export in one transaction
+(the table's contents are replaced, so it can be repeated), reads everything
+back, and prints a report: rows and SHA-256 checksums of export and database,
+timings and rows per second. It exits non-zero if they differ.
+`scripts/migration-rehearsal.sh` runs it as a Job in the cluster; see
+`docs/runbooks/customer-cutover.md`.
 
 ## Build and run locally
 
 ```bash
 cd apps/legacy-app
-go test ./...
+go test ./...      # database tests run when PGTEST_PORT points to a PostgreSQL
 docker build --build-arg VERSION=local -t legacy-app:local .
 docker run --rm -p 8080:8080 -e INSTALLATION=local legacy-app:local
 curl -s localhost:8080/
@@ -38,7 +60,8 @@ curl -s localhost:8080/
 
 `.github/workflows/legacy-app.yml`:
 
-1. **Every pull request and push:** unit tests, Helm lint, image build, Trivy
+1. **Every pull request and push:** unit tests and database tests against a
+   PostgreSQL container, Helm lint, image build, Trivy
    image scan (fails on fixable HIGH or CRITICAL vulnerabilities), Trivy scan
    of the rendered chart (fails on HIGH or CRITICAL misconfigurations) and a
    CycloneDX SBOM kept as a run artifact.

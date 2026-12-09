@@ -13,7 +13,7 @@ import (
 func get(t *testing.T, cfg config, path string) (int, map[string]any) {
 	t.Helper()
 	recorder := httptest.NewRecorder()
-	newMux(cfg).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+	newMux(cfg, nil).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
 	body := map[string]any{}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatalf("%s: body is not JSON: %v", path, err)
@@ -71,7 +71,7 @@ func TestRootListsSecretNamesButNeverValues(t *testing.T) {
 	cfg := config{Installation: "customer-a", SecretsDir: dir}
 
 	recorder := httptest.NewRecorder()
-	newMux(cfg).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+	newMux(cfg, nil).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
 	raw := recorder.Body.String()
 
 	if strings.Contains(raw, "do-not-print-me") {
@@ -101,7 +101,7 @@ func TestMissingSecretsDirIsNotAnError(t *testing.T) {
 
 func TestUnknownPathIs404(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	newMux(config{SecretsDir: t.TempDir()}).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/admin", nil))
+	newMux(config{SecretsDir: t.TempDir()}, nil).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/admin", nil))
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("/admin = %d, want 404", recorder.Code)
 	}

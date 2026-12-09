@@ -48,6 +48,11 @@ spec:
         - db-password
       required:
         - db-password
+    # Customer A's own PostgreSQL server; the app signs in as its identity.
+    database:
+      host: ${customer_a_database_host}
+      name: legacyapp
+      user: ${customer_a_database_user}
     service:
       internalLoadBalancer:
         enabled: true

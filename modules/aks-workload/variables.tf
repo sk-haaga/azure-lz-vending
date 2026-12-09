@@ -123,3 +123,15 @@ variable "policies_enforced" {
   type        = bool
   default     = false
 }
+
+variable "database_enabled" {
+  description = "One PostgreSQL Flexible Server per installation (request: aks.database = postgresql)."
+  type        = bool
+  default     = false
+}
+
+variable "database_sku" {
+  description = "PostgreSQL compute size. Burstable B1ms in the demo; General Purpose in production."
+  type        = string
+  default     = "B_Standard_B1ms"
+}

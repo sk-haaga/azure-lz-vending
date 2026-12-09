@@ -57,6 +57,14 @@ spec:
               value: /mnt/secrets-store
             - name: REQUIRED_SECRETS
               value: {{ join "," .Values.keyVault.required | quote }}
+            {{- if .Values.database.host }}
+            - name: DATABASE_HOST
+              value: {{ .Values.database.host | quote }}
+            - name: DATABASE_NAME
+              value: {{ .Values.database.name | quote }}
+            - name: DATABASE_USER
+              value: {{ required "database.user is required with database.host" .Values.database.user | quote }}
+            {{- end }}
           livenessProbe:
             httpGet:
               path: /healthz
@@ -67,6 +75,7 @@ spec:
               path: /readyz
               port: http
             periodSeconds: 5
+            timeoutSeconds: 3
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           securityContext:
