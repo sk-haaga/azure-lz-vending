@@ -4,3 +4,9 @@ location        = "polandcentral"
 prefix          = "lzv"
 github_owner    = "sk-haaga"
 github_repo     = "azure-lz-vending"
+
+# Numeric IDs for GitHub's immutable OIDC subjects (repositories created after
+# 15 July 2026). Look them up with:
+#   gh api repos/<owner>/<repo> --jq '.owner.id, .id'
+github_owner_id = "00000000"
+github_repo_id  = "000000000"

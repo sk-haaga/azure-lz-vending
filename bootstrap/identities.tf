@@ -4,7 +4,16 @@
 # ---------------------------------------------------------------------------
 
 locals {
-  repo = "${var.github_owner}/${var.github_repo}"
+  # GitHub issues immutable OIDC subjects for repositories created after
+  # 15 July 2026: repo:<owner>@<owner_id>/<repo>@<repo_id>:<context>.
+  # The numeric IDs stop a deleted-and-recreated repo or owner name from
+  # inheriting this trust. Older repositories keep repo:<owner>/<repo> unless
+  # they opt in, so the IDs are optional.
+  repo = (
+    var.github_repo_id == null
+    ? "${var.github_owner}/${var.github_repo}"
+    : "${var.github_owner}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}"
+  )
 
   # Each identity trusts only the GitHub token subjects listed here.
   identities = {
@@ -57,9 +66,9 @@ resource "azurerm_user_assigned_identity" "github" {
 resource "azurerm_federated_identity_credential" "github" {
   for_each = local.federated_credentials
 
-  name                = "github-${each.key}"
-  parent_id           = azurerm_user_assigned_identity.github[each.value.identity].id
-  audience            = ["api://AzureADTokenExchange"]
-  issuer              = "https://token.actions.githubusercontent.com"
-  subject             = each.value.subject
+  name                      = "github-${each.key}"
+  user_assigned_identity_id = azurerm_user_assigned_identity.github[each.value.identity].id
+  audience                  = ["api://AzureADTokenExchange"]
+  issuer                    = "https://token.actions.githubusercontent.com"
+  subject                   = each.value.subject
 }

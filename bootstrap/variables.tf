@@ -32,6 +32,33 @@ variable "github_repo" {
   default     = "azure-lz-vending"
 }
 
+variable "github_owner_id" {
+  description = "Numeric ID of the repository owner. Needed for GitHub's immutable OIDC subjects; leave null for repositories that still use name-only subjects."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.github_owner_id == null || can(regex("^[0-9]+$", var.github_owner_id))
+    error_message = "github_owner_id must be the numeric owner ID, for example \"12345678\"."
+  }
+}
+
+variable "github_repo_id" {
+  description = "Numeric ID of the repository. Set together with github_owner_id."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = (var.github_repo_id == null) == (var.github_owner_id == null)
+    error_message = "Set both github_owner_id and github_repo_id, or neither."
+  }
+
+  validation {
+    condition     = var.github_repo_id == null || can(regex("^[0-9]+$", var.github_repo_id))
+    error_message = "github_repo_id must be the numeric repository ID."
+  }
+}
+
 variable "tags" {
   description = "Extra tags merged into the default tags."
   type        = map(string)

@@ -27,3 +27,6 @@ the writers).
 - No secrets anywhere; nothing to rotate.
 - The identities live inside the subscription they manage; deleting the subscription deletes them.
 - Microsoft Graph permissions (for example looking up group names) are not available, so request validation checks group object IDs by format only.
+- Subjects use GitHub's immutable format, which includes the numeric owner and
+  repository IDs. If the repository or account is deleted and the name reused,
+  the new repository gets new IDs and cannot sign in with these identities.
