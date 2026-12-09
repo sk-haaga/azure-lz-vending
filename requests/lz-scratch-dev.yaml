@@ -1,0 +1,21 @@
+# Requested through issue #22 by sk-haaga.
+apiVersion: lzvending/v1
+kind: LandingZoneRequest
+metadata:
+  name: lz-scratch-dev
+spec:
+  type: sandbox
+  environment: dev
+  workload: "scratch-test"
+  owner:
+    team: "orders-team"
+    email: "sk.haaga@gmail.com"
+    entraGroupObjectId: "9e957088-5b60-46aa-ba3d-c8feab04ee69"
+  costCenter: "CC-1001"
+  dataClassification: "internal"
+  region: polandcentral
+  network:
+    size: 24                     # the range itself is allocated by tools/ipam.py
+  budget:
+    monthlyEur: 20
+  expiry: "2026-12-23"
