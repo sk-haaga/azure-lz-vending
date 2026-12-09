@@ -26,6 +26,36 @@ variable "type_policies_enforced" {
   default     = false
 }
 
+variable "admin_ip_ranges" {
+  description = "Public IP ranges (CIDR) of the people who administer AKS migration landing zones: API server and Key Vault firewalls. Set from the LZV_ADMIN_IP_RANGES secret in the pipelines, for example [\"203.0.113.7/32\"]."
+  type        = list(string)
+  default     = []
+  sensitive   = true
+
+  validation {
+    condition     = alltrue([for range in var.admin_ip_ranges : can(cidrhost(range, 0))])
+    error_message = "Each admin IP range must be in CIDR form, for example 203.0.113.7/32."
+  }
+}
+
+variable "aks_azure_policy_enabled" {
+  description = "Azure Policy add-on on AKS migration clusters. Switch off only if a very small node runs out of CPU."
+  type        = bool
+  default     = true
+}
+
+variable "gitops_repository_url" {
+  description = "Repository that Flux on each AKS migration cluster reconciles."
+  type        = string
+  default     = "https://github.com/sk-haaga/azure-lz-vending"
+}
+
+variable "gitops_branch" {
+  description = "Branch that Flux follows."
+  type        = string
+  default     = "main"
+}
+
 variable "state" {
   description = "Where the platform state lives, to read the connectivity outputs (read-only)."
   type = object({

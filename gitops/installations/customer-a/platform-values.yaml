@@ -1,0 +1,15 @@
+# Values the vending pipeline created for this installation. They are not
+# written here: Flux substitutes the ${...} variables when it applies the
+# manifest (ADR-0020). Read it with:
+#   kubectl get configmap platform-values -n customer-a -o yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-values
+  namespace: customer-a
+data:
+  tenantId: "${tenant_id}"
+  registry: "${registry}"
+  clusterName: "${cluster_name}"
+  workloadIdentityClientId: "${customer_a_client_id}"
+  keyVaultName: "${customer_a_key_vault_name}"

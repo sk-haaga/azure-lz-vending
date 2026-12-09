@@ -1,0 +1,9 @@
+# Desired state of the cluster in landing zone lz-legacy-dev. Flux on the
+# cluster reconciles this folder every two minutes (Flux configuration
+# "gitops", kustomization "cluster", created by the vending pipeline).
+#
+# One line per customer installation on this cluster.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../installations/customer-a
