@@ -1,0 +1,30 @@
+# First AKS migration landing zone: a cluster for moving installations of
+# legacy-app off virtual machines, starting with customer A.
+apiVersion: lzvending/v1
+kind: LandingZoneRequest
+metadata:
+  name: lz-legacy-dev
+spec:
+  type: aks-migration            # corp | online | aks-migration | sandbox
+  environment: dev               # dev | test | prod
+  workload: legacy-app
+  owner:
+    team: migration-team
+    email: sashi.kumar@student.tuke.sk
+    entraGroupObjectId: 5951921c-75b5-4a7f-9ab2-628fd4f184c0   # sg-lzv-legacy-dev-owners
+  costCenter: CC-1002
+  dataClassification: internal   # public | internal | confidential
+  region: polandcentral
+  network:
+    size: 23                     # the range itself is allocated by tools/ipam.py
+  budget:
+    monthlyEur: 80
+  expiry: null                   # only for sandbox
+  deployment:
+    # The team's image pipeline signs in with this GitHub OIDC subject.
+    githubSubject: repo:sk-haaga@342640046/azure-lz-vending@1489203697:environment:lz-legacy-dev
+  aks:
+    nodeCount: 1                 # plus one extra node during upgrades: 4 vCPUs in total
+    nodeSize: Standard_B2s_v2
+    installations:               # one namespace, identity and Key Vault each
+      - customer-a

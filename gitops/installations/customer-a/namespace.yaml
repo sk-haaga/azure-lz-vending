@@ -1,0 +1,12 @@
+# One namespace per customer installation. Pod Security Admission enforces the
+# baseline profile and warns about anything below restricted, alongside the
+# Azure Policy audit.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: customer-a
+  labels:
+    installation: customer-a
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

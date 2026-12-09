@@ -17,8 +17,8 @@ existing (VM-based) installation onto AKS with Helm and GitOps.
 | 0 | Bootstrap: state storage, pipeline identities (OIDC), GitHub environments | Done |
 | 1 | Platform governance: management groups, policies, logging | Done |
 | 2 | Connectivity: hub network, private DNS | Done |
-| 3 | Vending engine: request schema, validation, IPAM, plan and apply pipelines | In progress |
-| 4 | AKS migration landing zone type and sample installation | Planned |
+| 3 | Vending engine: request schema, validation, IPAM, plan and apply pipelines | Done |
+| 4 | AKS migration landing zone type and sample installation | In progress (4a: cluster, registry, Flux) |
 | 5 | Lifecycle: drift detection, decommission, inventory | Planned |
 | 6 | Documentation and demo | Planned |
 
@@ -44,21 +44,25 @@ subscription alias mode for real organisations; see
 bootstrap/        One-time setup, run locally: state storage, pipeline identities, root management group
 platform/         Governance: management groups, policy, logging (avm-ptn-alz)
 connectivity/     Hub network and central private DNS, with switches for firewall and DNS resolver
+shared-services/  Platform services every landing zone uses: the shared container registry
 ipam/             IP plan: the single source of truth for every address range
 requests/         One YAML file per landing zone (the source of truth)
 tools/            Request schema, validator and IP allocation, with tests
-modules/          landing-zone: wraps avm-ptn-alz-sub-vending
+modules/          landing-zone: wraps avm-ptn-alz-sub-vending; aks-workload: the AKS migration type
 landing-zones/    Root module, run once per request with its own state
+gitops/           What Flux runs inside AKS migration clusters: one folder per cluster and per installation
 scripts/          Helper scripts (GitHub configuration)
 docs/adr/         Architecture decision records
 .github/workflows Pipelines
 ```
 
-More folders (`apps/`, `gitops/`) arrive in later phases.
+The sample application (`apps/`) arrives in Phase 4b.
 
 ## Getting started
 
 1. [bootstrap/README.md](bootstrap/README.md): run once, locally.
 2. [platform/README.md](platform/README.md): governance, deployed by the `platform` pipeline.
 3. [connectivity/README.md](connectivity/README.md): hub network, deployed by the `connectivity` pipeline.
-4. [requests/README.md](requests/README.md): how a team requests a landing zone.
+4. [shared-services/README.md](shared-services/README.md): shared container registry, deployed by the `shared-services` pipeline.
+5. [requests/README.md](requests/README.md): how a team requests a landing zone.
+6. [modules/aks-workload/README.md](modules/aks-workload/README.md) and [gitops/README.md](gitops/README.md): the AKS migration type.

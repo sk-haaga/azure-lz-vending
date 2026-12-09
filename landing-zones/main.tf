@@ -12,6 +12,9 @@ locals {
   # with a clear message).
   ipam       = yamldecode(file("${path.module}/../ipam/allocations.yaml"))
   allocation = one([for entry in local.ipam.allocations : entry if entry.name == local.name])
+  reserved   = { for range in local.ipam.reserved : range.name => range.cidr }
+
+  is_aks = local.spec.type == "aks-migration"
 
   region_short = {
     polandcentral    = "plc"
@@ -69,8 +72,8 @@ module "landing_zone" {
     start   = try(local.allocation.allocatedOn, "2026-12-01")
   }
 
-  # Terraform does not store null outputs in state, so the firewall IP is
-  # missing there while the firewall is off.
+  # Terraform doesn't store outputs whose value is null, so the firewall IP is
+  # missing from the state while the firewall is off.
   hub = {
     resource_group_name  = data.terraform_remote_state.connectivity.outputs.hub_resource_group_name
     virtual_network_id   = data.terraform_remote_state.connectivity.outputs.hub_virtual_network_id
@@ -80,4 +83,69 @@ module "landing_zone" {
   }
 
   type_policies_enforced = var.type_policies_enforced
+}
+
+# ---------------------------------------------------------------------------
+# AKS migration type: the cluster, per-installation identities and vaults,
+# and Flux. Only for requests of type aks-migration.
+# ---------------------------------------------------------------------------
+
+# Shared registry, read from the shared-services state.
+data "terraform_remote_state" "shared_services" {
+  count = local.is_aks ? 1 : 0
+
+  backend = "azurerm"
+  config = {
+    subscription_id      = var.state.subscription_id
+    resource_group_name  = var.state.resource_group_name
+    storage_account_name = var.state.storage_account_name
+    container_name       = var.state.container_name
+    key                  = "platform/shared-services.tfstate"
+    use_azuread_auth     = true
+  }
+}
+
+module "aks" {
+  source = "../modules/aks-workload"
+  count  = local.is_aks ? 1 : 0
+
+  name                = local.name
+  base_name           = module.landing_zone.base_name
+  location            = local.spec.region
+  resource_group_name = module.landing_zone.resource_group_name
+  tags                = local.tags
+
+  subnet_ids = {
+    nodes             = module.landing_zone.subnet_ids["aks-nodes"]
+    ingress           = module.landing_zone.subnet_ids["ingress"]
+    private_endpoints = module.landing_zone.subnet_ids["private-endpoints"]
+  }
+  private_dns_zone_ids = data.terraform_remote_state.connectivity.outputs.private_dns_zone_ids
+  pod_cidr             = local.reserved["aks-pods"]
+  service_cidr         = local.reserved["aks-services"]
+
+  node_count    = local.spec.aks.nodeCount
+  node_size     = local.spec.aks.nodeSize
+  installations = local.spec.aks.installations
+
+  owner_group_object_id = local.spec.owner.entraGroupObjectId
+  deployment_identity = {
+    enabled      = try(local.spec.deployment.githubSubject, null) != null
+    principal_id = module.landing_zone.deployment_identity_principal_id
+  }
+
+  container_registry = {
+    id           = data.terraform_remote_state.shared_services[0].outputs.container_registry_id
+    login_server = data.terraform_remote_state.shared_services[0].outputs.container_registry_login_server
+  }
+
+  admin_ip_ranges      = var.admin_ip_ranges
+  azure_policy_enabled = var.aks_azure_policy_enabled
+  policies_enforced    = var.type_policies_enforced
+
+  gitops = {
+    url    = var.gitops_repository_url
+    branch = var.gitops_branch
+    path   = "./gitops/clusters/${local.name}"
+  }
 }

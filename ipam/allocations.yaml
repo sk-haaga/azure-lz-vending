@@ -45,3 +45,8 @@ allocations:
     pool: corp-online
     cidr: 10.100.16.0/24
     allocatedOn: '2026-12-09'
+  - name: lz-legacy-dev
+    type: aks-migration
+    pool: aks-migration
+    cidr: 10.100.32.0/23
+    allocatedOn: '2026-12-09'
