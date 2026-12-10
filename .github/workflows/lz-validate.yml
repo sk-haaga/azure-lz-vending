@@ -81,6 +81,8 @@ jobs:
       # them, so the pull request says so (ADR-0018).
       - name: Allocate IP ranges and update the inventory
         id: allocate
+        env:
+          BRANCH: ${{ github.head_ref }}   # a branch name is untrusted: kept out of the script text
         run: |
           python tools/ipam.py allocate
           python tools/inventory.py
@@ -89,7 +91,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add ipam/allocations.yaml docs/inventory.md
             git commit -m "Allocate IP ranges and update the inventory"
-            git push origin "HEAD:${{ github.head_ref }}"
+            git push origin "HEAD:refs/heads/$BRANCH"
             gh pr comment "${{ github.event.pull_request.number }}" --body "I committed the IP allocation and the updated inventory to this branch ($(git rev-parse --short HEAD)); this run's plan already uses them.
 
           GitHub holds the checks of a commit pushed by a workflow until someone with write access approves them. Click **Approve workflows to run** in the merge box and merge only after they pass. Pull the branch before you push again."

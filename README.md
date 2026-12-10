@@ -68,7 +68,7 @@ modules/          landing-zone: wraps avm-ptn-alz-sub-vending; aks-workload: the
 landing-zones/    Root module, run once per request with its own state
 gitops/           What Flux runs inside AKS migration clusters: one folder per cluster and per installation
 apps/             Sample application moved by the AKS migration type (legacy-app)
-scripts/          Helper scripts: GitHub setup, team environment, migration rehearsal, drift issues, lead time
+scripts/          Helper scripts: GitHub setup, team environment, migration rehearsal, drift issues, stopped databases, lead time
 docs/adr/         Architecture decision records
 docs/runbooks/    Operating procedures, such as a customer cutover
 docs/inventory.md Every landing zone, live and retired (generated)
