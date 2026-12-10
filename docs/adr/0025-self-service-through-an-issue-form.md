@@ -29,5 +29,5 @@ request. The pull request runs the usual checks, plan and approvals.
 
 - Teams don't need to know YAML; reviewers still review a file.
 - The issue body is untrusted: values pass through the environment, are checked for their shape before they become a file name, and are written as quoted YAML. Only people with write access to the repository trigger the workflow.
-- The bot pushes a branch but doesn't open the pull request: pull requests opened by the workflow token start no checks, so a person opens it, which also makes that person the submitter.
+- The bot pushes a branch but doesn't open the pull request: GitHub would hold the checks of a pull request opened with the workflow's token until someone approves them (ADR-0018). A person opens it instead, which also makes that person the submitter.
 - An AI drafter (option 4) could later fill the same form from free text; the checks would stay the same.
