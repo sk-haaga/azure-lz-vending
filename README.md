@@ -20,7 +20,7 @@ existing (VM-based) installation onto AKS with Helm and GitOps.
 | 3 | Vending engine: request schema, validation, IPAM, plan and apply pipelines | Done |
 | 4 | AKS migration landing zone type and sample installation | Done |
 | 5 | Lifecycle: drift detection, decommission, self-service, inventory, lead time | Done |
-| 6 | Documentation and demo | Planned |
+| 6 | Documentation: diagrams, decision records, cleanup script | Done |
 
 ### Measured lead time
 
@@ -172,8 +172,8 @@ and through the hub firewall in production
 
 The demo runs on a single Azure for Students subscription in **Poland Central**,
 so landing zones are vended as resource groups inside that subscription
-("resource group mode"). The same code supports subscription pool mode and
-subscription alias mode for real organisations; see
+("resource group mode"). A real organisation would vend whole subscriptions, new
+(alias mode) or from a pool. Those two modes are designed but not built here; see
 [ADR-0006](docs/adr/0006-resource-group-vending-mode.md).
 
 ## Repository layout

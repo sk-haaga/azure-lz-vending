@@ -19,8 +19,13 @@ subscriptions.
 
 ## Decision
 
-Use resource group mode for the demo. Keep pool and alias modes in the code
-behind a `vending_mode` setting.
+Use resource group mode for the demo. Pool and alias modes stay a design: the
+vending module can create or adopt subscriptions, but this repository switches
+that off (`subscription_alias_enabled = false`) and has no setting to select a
+mode.
+
+Corrected on 2026-12-27: this record used to say that the code already had a
+`vending_mode` setting. The decision itself has not changed.
 
 ## Consequences
 
